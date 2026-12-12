@@ -6,6 +6,7 @@ import type {
   ProviderOption,
   ChannelOption,
   SponsorPinConfig,
+  HeaderAd,
   BoardFilter,
   BoardCounts,
 } from '../types';
@@ -45,6 +46,14 @@ interface UseMonitorDataOptions {
   // 缺省表示 rpdiag 集成未启用 / 调用方不关心质量排序。
   rpdiagScores?: RpdiagScoresResponse;
   rpdiagScoresLoaded?: boolean;
+}
+
+// 只接受三个字段都是字符串的广告对象；异常形态（{}、字段缺失、类型不对）一律视为无广告
+export function parseHeaderAd(raw: unknown): HeaderAd | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { image_url, link_url, alt } = raw as Record<string, unknown>;
+  if (typeof image_url !== 'string' || typeof link_url !== 'string') return null;
+  return { image_url, link_url, alt: typeof alt === 'string' ? alt : '' };
 }
 
 export function useMonitorData({
@@ -88,6 +97,8 @@ export function useMonitorData({
   // rpdiag 质量功能总开关。默认 true（fail-open）：滚动发布或旧后端缺 meta.rpdiag_enabled 时
   // 行为零变化；仅当新后端明确返回 false（私有部署未接 rpdiag）才隐藏质量列 + diag 外链入口。
   const [rpdiagEnabled, setRpdiagEnabled] = useState<boolean>(true);
+  // 页头广告位：缺失即不显示（默认关闭，旧后端/自建实例零变化）
+  const [headerAd, setHeaderAd] = useState<HeaderAd | null>(null);
 
   // 统一的刷新触发器，供手动刷新与自动轮询复用
   // skipCache: 是否绕过浏览器缓存（手动刷新时应为 true）
@@ -156,6 +167,10 @@ export function useMonitorData({
 
           const json: ApiResponseWithGroups = await response.json();
 
+          // 参数已切换或组件已卸载：丢弃这份过期响应，别让它覆盖新响应写入的 meta 状态
+          // （例如旧响应把已下线的页头广告重新挂回去）
+          if (!isMounted) return;
+
           // 追踪成功的 API 性能
           trackAPIPerformance('/api/status', duration, true);
 
@@ -177,6 +192,9 @@ export function useMonitorData({
 
           // 提取 rpdiag 质量功能总开关（fail-open：仅显式 false 才关，缺失/undefined 视为启用）
           setRpdiagEnabled(json.meta.rpdiag_enabled !== false);
+
+          // 提取页头广告位（后端仅在启用且未过期时下发；字段消失=广告下线）
+          setHeaderAd(parseHeaderAd(json.meta.header_ad));
 
           // 提取赞助商置顶配置
           if (json.meta.sponsor_pin) {
@@ -228,6 +246,8 @@ export function useMonitorData({
         if (!isMounted) return;
         const errorMessage = err instanceof Error ? err.message : 'Unknown error';
         setError(errorMessage);
+        // 取数失败时不再展示上一份广告：无法确认它仍在投放期内
+        setHeaderAd(null);
 
         // 只追踪真正的网络错误（fetch 失败、连接超时等）
         // HTTP 错误已经在上面追踪过了，避免重复
@@ -428,6 +448,7 @@ export function useMonitorData({
     effectiveFilterVendor, // 经开关裁决后的厂商筛选值——调用方一律用它，别再自己判 hideVendorFilter
     effectiveFilterCategory, // 经开关裁决后的分类筛选值——调用方一律用它，别再自己判 hideCategoryFilter
     rpdiagEnabled, // rpdiag 质量功能总开关（meta.rpdiag_enabled；fail-open 默认 true）
+    headerAd, // 页头广告位（meta.header_ad；缺失为 null）
     refetch: triggerRefetch,
   };
 }

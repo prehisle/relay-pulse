@@ -165,7 +165,7 @@ export default function ProviderPage() {
 
   // 数据获取 - 先获取全部数据用于构建映射
   // Provider 页面不启用置顶功能（isInitialSort=false）
-  const { data: allData, rawData, loading, error, stats, slowLatencyMs, enableAnnotations, boardsEnabled, boardsEnabledLoaded, allMonitorIds, allMonitorIdsSupported, hidePriceColumn, hideVendorFilter, effectiveFilterVendor, rpdiagEnabled, hideDrawingColumn, refetch } = useMonitorData({
+  const { data: allData, rawData, loading, error, stats, slowLatencyMs, enableAnnotations, boardsEnabled, boardsEnabledLoaded, allMonitorIds, allMonitorIdsSupported, hidePriceColumn, hideVendorFilter, effectiveFilterVendor, rpdiagEnabled, hideDrawingColumn, headerAd, refetch } = useMonitorData({
     timeRange,
     timeAlign,
     timeFilter,
@@ -543,6 +543,7 @@ export default function ProviderPage() {
             loading={loading}
             refreshCooldown={refreshCooldown}
             activeFiltersCount={activeFiltersCount}
+            headerAd={headerAd}
           />
         )}
 

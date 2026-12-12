@@ -295,6 +295,7 @@ func (c *AppConfig) clone() *AppConfig {
 		},
 		Events:        c.Events,        // Events 是值类型，直接复制
 		Announcements: c.Announcements, // Announcements 是值类型，直接复制
+		HeaderAd:      c.HeaderAd,      // 全是值字段，直接复制；将来加指针/切片字段需改深拷贝
 		GitHub:        c.GitHub,        // GitHub 是值类型，直接复制
 		Monitors:      make([]ServiceConfig, len(c.Monitors)),
 	}

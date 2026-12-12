@@ -450,6 +450,13 @@ func setupStaticFiles(router *gin.Engine, handler *Handler) {
 			}
 		}
 
+		// 广告素材缺失直接 404：不能回退成 200 的 index.html，否则 CDN 可能按 .png 路径把这份 HTML
+		// 当图片缓存下来，之后即使补上真图也要等边缘缓存过期（页头广告位配置先于素材上线时会触发）
+		if strings.HasPrefix(path, "/ads/") {
+			c.Status(http.StatusNotFound)
+			return
+		}
+
 		// 文件不存在，回退到 index.html（SPA 路由）
 		data, err := fs.ReadFile(distFS, "index.html")
 		if err != nil {

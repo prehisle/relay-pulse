@@ -141,3 +141,31 @@ type BoardsConfig struct {
 	// 自动移板配置（基于 7 天可用率，在配置板位及以下浮动；详见 BoardAutoMoveConfig）
 	AutoMove BoardAutoMoveConfig `yaml:"auto_move" json:"auto_move"`
 }
+
+// HeaderAdConfig 页头广告位配置（桌面宽屏时显示在 Logo 与右侧按钮组之间）。
+// 默认关闭；关闭或已过期时 /api/status 的 meta 不带 header_ad 字段，自建实例零变化。
+// 配置非法（开启但缺图/链接、链接非 https、到期日格式错误）时只告警并按关闭处理，
+// 不阻断整份配置加载——一条广告的笔误不该让监测服务起不来或热更新被拒。
+type HeaderAdConfig struct {
+	// 是否启用（默认 false）
+	Enabled bool `yaml:"enabled" json:"enabled"`
+
+	// 广告图地址：推荐站内路径（以单个 "/" 开头，如 /ads/yizu.png，文件放 frontend/public/ads/），
+	// 也接受 https 绝对地址（不推荐：会把访客 IP/来源页暴露给第三方，且对方可不经审核换图）
+	ImageURL string `yaml:"image_url" json:"image_url"`
+
+	// 点击跳转地址（仅允许 https）
+	LinkURL string `yaml:"link_url" json:"link_url"`
+
+	// 图片替代文字 / 悬停提示（为空时回退为链接域名）
+	Alt string `yaml:"alt" json:"alt"`
+
+	// 到期日（YYYY-MM-DD，CST 口径：当天仍显示，次日 00:00 起不再下发；为空表示不设到期）
+	ExpiresAt string `yaml:"expires_at" json:"expires_at"`
+}
+
+// ActiveAt 返回该广告位在 nowUTC 时是否应展示（已启用且未过期）。
+// 只应在 normalize 之后调用：normalize 已把非法配置置为关闭。
+func (c *HeaderAdConfig) ActiveAt(nowUTC time.Time) bool {
+	return c.Enabled && !IsExpiredDate(c.ExpiresAt, nowUTC)
+}

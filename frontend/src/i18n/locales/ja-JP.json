@@ -45,6 +45,7 @@
     "tagline": "API中継サービスの可用性マトリクスをリアルタイム監視",
     "contactBtn": "お問い合わせ",
     "contactBtnShort": "問合せ",
+    "adLabel": "広告",
     "stats": {
       "healthy": "正常稼働",
       "issues": "異常アラート"

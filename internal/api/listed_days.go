@@ -7,7 +7,7 @@ import (
 
 // listedDaysTZ 是"收录天数"计算使用的运营业务时区（中国 UTC+8，无夏令时）。
 // 用固定偏移而非 time.LoadLocation("Asia/Shanghai")，避免精简 Alpine 镜像缺 tzdata；
-// 与仓库既有先例一致（automove.sponsorExpiryTZ、notifier/internal/notifier/channel_telegram.go）。
+// 与仓库既有先例一致（config.ExpiryTZ、notifier/internal/notifier/channel_telegram.go）。
 var listedDaysTZ = time.FixedZone("CST", 8*60*60)
 
 // listedDaysSince 计算 listed_since（monitor.ListedSince，格式 YYYY-MM-DD）到 nowUTC

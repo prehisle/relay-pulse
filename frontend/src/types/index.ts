@@ -125,6 +125,13 @@ export interface MonitorResult {
   timeline: TimePoint[];
 }
 
+// 页头广告位（meta.header_ad）。后端已校验：image_url 为站内路径或 https，link_url 为 https。
+export interface HeaderAd {
+  image_url: string;
+  link_url: string;
+  alt: string;
+}
+
 export interface ApiResponse {
   meta: {
     period: string;
@@ -137,6 +144,7 @@ export interface ApiResponse {
     hide_vendor_filter?: boolean;   // 运行时控制：是否隐藏厂商筛选器（默认 false / 旧后端缺失）
     hide_drawing_column?: boolean;  // 运行时控制：是否隐藏画作列（默认 false / 旧后端缺失）
     rpdiag_enabled?: boolean;       // 质量列/diag 外链入口总开关；私有部署未接 rpdiag 时为 false（旧后端缺失→fail-open 默认显示）
+    header_ad?: HeaderAd;           // 页头广告位；仅在后端启用且未过期时下发，缺失即不显示
     sponsor_pin?: SponsorPinConfig;  // 赞助商置顶配置
     boards?: BoardsConfig;     // 板块配置
     board_counts?: BoardCounts; // 各板块通道数量

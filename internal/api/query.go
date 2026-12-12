@@ -40,6 +40,7 @@ func (h *Handler) queryAndSerialize(ctx context.Context, period, align string, t
 	hideDrawingColumn := h.config.HideDrawingColumn
 	hideCategoryFilter := h.config.HideCategoryFilter
 	hideVendorFilter := h.config.HideVendorFilter
+	headerAd := h.config.HeaderAd
 	h.cfgMu.RUnlock()
 
 	// 应用自动移板 override（运行时覆盖 board/sponsor_level 字段，不修改配置；
@@ -151,6 +152,14 @@ func (h *Handler) queryAndSerialize(ctx context.Context, period, align string, t
 		},
 		"board_counts":    boardCounts,
 		"all_monitor_ids": allMonitorIDs,
+	}
+	// 页头广告位：仅在启用且未过期时下发；关闭/过期时不带该字段（前端据此不渲染）
+	if headerAd.ActiveAt(time.Now().UTC()) {
+		meta["header_ad"] = gin.H{
+			"image_url": headerAd.ImageURL,
+			"link_url":  headerAd.LinkURL,
+			"alt":       headerAd.Alt,
+		}
 	}
 	// 仅在使用对齐模式时返回额外的时间范围信息
 	if align != "" {

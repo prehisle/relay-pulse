@@ -109,7 +109,7 @@ function App() {
 
   const { scores: rpdiagScores, loaded: rpdiagScoresLoaded } = useRpdiagScores();
 
-  const { loading, error, data, rawData, stats, providers, slowLatencyMs, enableAnnotations, boardsEnabled, boardsEnabledLoaded, boardCounts, allMonitorIds, allMonitorIdsSupported, hidePriceColumn, hideCategoryFilter, effectiveFilterCategory, hideVendorFilter, effectiveFilterVendor, rpdiagEnabled, hideDrawingColumn, refetch } = useMonitorData({
+  const { loading, error, data, rawData, stats, providers, slowLatencyMs, enableAnnotations, boardsEnabled, boardsEnabledLoaded, boardCounts, allMonitorIds, allMonitorIdsSupported, hidePriceColumn, hideCategoryFilter, effectiveFilterCategory, hideVendorFilter, effectiveFilterVendor, rpdiagEnabled, hideDrawingColumn, headerAd, refetch } = useMonitorData({
     timeRange,
     timeAlign,
     timeFilter,
@@ -292,6 +292,7 @@ function App() {
               autoRefresh={autoRefresh}
               onToggleAutoRefresh={handleToggleAutoRefresh}
               activeFiltersCount={activeFiltersCount}
+              headerAd={headerAd}
             />
           )}
 

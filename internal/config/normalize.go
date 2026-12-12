@@ -335,6 +335,9 @@ func (c *AppConfig) normalizeFeatureConfigs() error {
 		c.SponsorPin.MinLevel = SponsorLevelBeacon
 	}
 
+	// 页头广告位：非法配置告警后按关闭处理（不阻断配置加载）
+	c.HeaderAd.normalize()
+
 	// Events 配置默认值
 	if c.Events.Mode == "" {
 		c.Events.Mode = "model" // 默认按模型独立触发事件
