@@ -404,6 +404,14 @@ func setupStaticFiles(router *gin.Engine, handler *Handler) {
 	router.NoRoute(func(c *gin.Context) {
 		path := c.Request.URL.Path
 
+		// /ads/ 下的多级路径（单级由 GetHeaderAdAsset 处理）直接 404，且先于嵌入文件查找：
+		// 既不回退成 200 的 index.html（CDN 会把 HTML 当图片缓存），也不让 dist 里碰巧同名的文件绕过
+		// 「只提供当前投放素材」的约定
+		if strings.HasPrefix(path, "/ads/") {
+			c.Status(http.StatusNotFound)
+			return
+		}
+
 		// API 路径返回 404
 		if strings.HasPrefix(path, "/api/") {
 			apiError(c, http.StatusNotFound, ErrCodeNotFound, "API 接口不存在")
@@ -453,13 +461,6 @@ func setupStaticFiles(router *gin.Engine, handler *Handler) {
 				c.DataFromReader(http.StatusOK, info.Size(), mimeType, file, nil)
 				return
 			}
-		}
-
-		// /ads/ 下的多级路径（单级由 GetHeaderAdAsset 处理）同样直接 404：不能回退成 200 的 index.html，
-		// 否则 CDN 可能按图片路径把这份 HTML 缓存下来
-		if strings.HasPrefix(path, "/ads/") {
-			c.Status(http.StatusNotFound)
-			return
 		}
 
 		// 文件不存在，回退到 index.html（SPA 路由）

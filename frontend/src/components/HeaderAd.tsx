@@ -15,6 +15,8 @@ interface HeaderAdProps {
 // 浏览器解析 URL 时会删掉 tab/换行，"/\t/evil" 会变成协议相对的 "//evil"，所以这一步不能省。
 const UNSAFE_CHARS = /[\p{Cc}\p{Cf}\p{Z}\s\\]/u;
 
+const AD_ASSET_PATH = /^\/ads\/[A-Za-z0-9][A-Za-z0-9._-]*\.(png|jpe?g|webp)$/i;
+
 function hasUnsafeChars(url: string): boolean {
   return UNSAFE_CHARS.test(url);
 }
@@ -31,9 +33,8 @@ function isSafeLink(url: string): boolean {
 }
 
 function isSafeImage(url: string): boolean {
-  if (hasUnsafeChars(url)) return false;
-  // 站内素材只在 /ads/ 下（后端从配置目录 ads/ 提供），其余只接受 https
-  return url.startsWith('/ads/') || isSafeLink(url);
+  // 站内素材：与后端 adAssetNamePattern 同一规则（单层文件名、静态位图扩展名）；其余只接受 https
+  return AD_ASSET_PATH.test(url) || isSafeLink(url);
 }
 
 /**

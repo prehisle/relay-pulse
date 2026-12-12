@@ -164,8 +164,8 @@ type HeaderAdConfig struct {
 	// 到期日（YYYY-MM-DD，CST 口径：当天仍显示，次日 00:00 起不再下发；为空表示不设到期）
 	ExpiresAt string `yaml:"expires_at" json:"expires_at"`
 
-	// 运行时字段：站内素材解析后的绝对路径（加载配置时由 resolveAsset 填写；https 素材为空）
-	AssetPath string `yaml:"-" json:"-"`
+	// 运行时字段：站内素材所在目录的绝对路径（加载配置时由 resolveAsset 核对通过后填写；https 素材为空）
+	AssetDir string `yaml:"-" json:"-"`
 }
 
 // ActiveAt 返回该广告位在 nowUTC 时是否应展示（已启用且未过期）。

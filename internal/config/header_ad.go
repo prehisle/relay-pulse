@@ -1,12 +1,16 @@
 package config
 
 import (
+	"bytes"
+	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -87,44 +91,112 @@ func isSafeAdImageURL(raw string) bool {
 	return isHTTPSURL(raw)
 }
 
-// resolveAsset 在加载配置时核对站内素材：文件必须存在于 <configDir>/ads/、是普通文件（不跟随符号链接）、
-// 不超过 maxAdAssetBytes。不满足则告警并关闭广告——与值校验同一取舍，不让整份配置失败。
-// 通过时记下绝对路径供 /ads/ 路由读取。https 素材不涉及本地文件。
-func (c *HeaderAdConfig) resolveAsset(configDir string) {
-	c.AssetPath = ""
-	if !c.Enabled || !strings.HasPrefix(c.ImageURL, adsURLPrefix) {
-		return
+// adAssetSignatures 按扩展名给出文件头魔数校验：扩展名对、内容不对（如改名的 GIF/SVG）一律拒绝。
+var adAssetSignatures = map[string]func([]byte) bool{
+	".png":  func(b []byte) bool { return bytes.HasPrefix(b, []byte("\x89PNG\r\n\x1a\n")) },
+	".jpg":  func(b []byte) bool { return bytes.HasPrefix(b, []byte{0xFF, 0xD8, 0xFF}) },
+	".jpeg": func(b []byte) bool { return bytes.HasPrefix(b, []byte{0xFF, 0xD8, 0xFF}) },
+	".webp": func(b []byte) bool { return len(b) >= 12 && string(b[0:4]) == "RIFF" && string(b[8:12]) == "WEBP" },
+}
+
+// openAdFile 安全地打开 adsDir 下的素材，加载配置时的核对与 HTTP 请求时的读取共用这一个函数，
+// 保证「检查过的文件」就是「发出去的文件」：
+//   - adsDir 本身必须是真实目录（不是符号链接）；
+//   - 经 os.Root 打开，路径无法逃出 adsDir；目标本身也不能是符号链接；
+//   - O_NONBLOCK 打开，遇到被换成 FIFO 的条目不会卡住；
+//   - 对实际打开的描述符检查普通文件、大小上限与文件头魔数。
+//
+// 返回的文件由调用方关闭；HTTP 侧只应读取前 info.Size() 字节。
+func openAdFile(adsDir, name string) (*os.File, os.FileInfo, error) {
+	dirInfo, err := os.Lstat(adsDir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("素材目录不可用: %w", err)
 	}
-	path := filepath.Join(configDir, AdsDirName, strings.TrimPrefix(c.ImageURL, adsURLPrefix))
-	info, err := os.Lstat(path)
+	if !dirInfo.IsDir() {
+		return nil, nil, errors.New("素材目录必须是真实目录（不支持符号链接）")
+	}
+	root, err := os.OpenRoot(adsDir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("打开素材目录失败: %w", err)
+	}
+	defer root.Close()
+
+	if li, err := root.Lstat(name); err != nil {
+		return nil, nil, fmt.Errorf("素材文件不存在或不可读: %w", err)
+	} else if !li.Mode().IsRegular() {
+		return nil, nil, errors.New("素材必须是普通文件（不支持目录或符号链接）")
+	}
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, fmt.Errorf("素材文件不可读: %w", err)
+	}
+	info, err := f.Stat()
 	reason := ""
 	switch {
 	case err != nil:
-		reason = "素材文件不存在或不可读: " + err.Error()
+		reason = "读取素材信息失败: " + err.Error()
 	case !info.Mode().IsRegular():
-		reason = "素材必须是普通文件（不支持目录或符号链接）"
+		reason = "素材必须是普通文件"
 	case info.Size() > maxAdAssetBytes:
 		reason = "素材文件超过 1MB"
+	default:
+		head := make([]byte, 12)
+		n, _ := f.ReadAt(head, 0)
+		check := adAssetSignatures[strings.ToLower(filepath.Ext(name))]
+		if check == nil || !check(head[:n]) {
+			reason = "素材内容与扩展名不符（只接受真实的 PNG/JPG/WebP）"
+		}
 	}
 	if reason != "" {
-		logger.Warn("config", "header_ad 素材无效，广告位已按关闭处理", "image_url", c.ImageURL, "reason", reason)
+		f.Close()
+		return nil, nil, errors.New(reason)
+	}
+	return f, info, nil
+}
+
+// resolveAsset 在加载配置时核对站内素材（openAdFile 的全部条件），不满足则告警并关闭广告——
+// 与值校验同一取舍，不让整份配置失败。通过时记下素材目录供 /ads/ 路由读取。https 素材不涉及本地文件。
+func (c *HeaderAdConfig) resolveAsset(configDir string) {
+	c.AssetDir = ""
+	name, local := strings.CutPrefix(c.ImageURL, adsURLPrefix)
+	if !c.Enabled || !local {
+		return
+	}
+	adsDir := filepath.Join(configDir, AdsDirName)
+	f, _, err := openAdFile(adsDir, name)
+	if err != nil {
+		logger.Warn("config", "header_ad 素材无效，广告位已按关闭处理", "image_url", c.ImageURL, "reason", err.Error())
 		c.Enabled = false
 		return
 	}
-	c.AssetPath = path
+	f.Close()
+	c.AssetDir = adsDir
 }
 
-// AssetFor 返回当前正在投放的站内素材：只有请求的文件名恰好是配置里那一个、且广告在 nowUTC 有效时才返回，
-// 其余一律视为不存在——/ads/ 路由因此只暴露一个文件，不需要做目录遍历防护或列目录处理。
-func (c *HeaderAdConfig) AssetFor(name string, nowUTC time.Time) (path, contentType string, ok bool) {
-	if c.AssetPath == "" || !c.ActiveAt(nowUTC) || adsURLPrefix+name != c.ImageURL {
-		return "", "", false
+// AdAsset 是一次 HTTP 请求要发送的素材；File 由调用方关闭，只读取前 Size 字节。
+type AdAsset struct {
+	File        *os.File
+	Size        int64
+	ModTime     time.Time
+	ContentType string
+}
+
+// OpenAsset 打开当前正在投放的站内素材：只有请求的文件名恰好是配置里那一个、且广告在 nowUTC 有效时才打开，
+// 其余一律视为不存在——/ads/ 路由因此只暴露一个文件。打开时重新执行 openAdFile 的全部检查，
+// 加载之后文件被替换（符号链接、超限、换了格式）同样拒绝。
+func (c *HeaderAdConfig) OpenAsset(name string, nowUTC time.Time) (*AdAsset, bool) {
+	if c.AssetDir == "" || !c.ActiveAt(nowUTC) || adsURLPrefix+name != c.ImageURL {
+		return nil, false
 	}
 	ct, known := adAssetContentTypes[strings.ToLower(filepath.Ext(name))]
 	if !known {
-		return "", "", false
+		return nil, false
 	}
-	return c.AssetPath, ct, true
+	f, info, err := openAdFile(c.AssetDir, name)
+	if err != nil {
+		return nil, false
+	}
+	return &AdAsset{File: f, Size: info.Size(), ModTime: info.ModTime(), ContentType: ct}, true
 }
 
 // isHTTPSURL 要求 scheme 为 https（大小写不敏感）、主机名非空、端口（若写了）为 1-65535、

@@ -24,6 +24,7 @@ export default defineConfig(({ mode }) => {
           '/ready': opts,
           '/sitemap.xml': opts,
           '/robots.txt': opts,
+          '/ads/': opts, // 页头广告素材由后端从配置目录 ads/ 提供
         }
       })(),
     },

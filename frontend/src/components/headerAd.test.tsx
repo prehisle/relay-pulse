@@ -57,7 +57,7 @@ describe('HeaderAd', () => {
     },
   );
 
-  it.each(['//evil.example/a.png', 'http://cdn.example.com/a.png', 'ads/a.png', '/\\evil.example/a.png', '/\t/evil.example/a.png', '/\n/evil.example/a.png', '/ads/a b.png', '/ads/a\u0085b.png', '/ads/a\ufeffb.png', '/ads/a\u0081b.png', '/assets/a.png', '/a.png'])(
+  it.each(['//evil.example/a.png', 'http://cdn.example.com/a.png', 'ads/a.png', '/\\evil.example/a.png', '/\t/evil.example/a.png', '/\n/evil.example/a.png', '/ads/a b.png', '/ads/a\u0085b.png', '/ads/a\ufeffb.png', '/ads/a\u0081b.png', '/assets/a.png', '/a.png', '/ads/sub/a.png', '/ads/a.svg', '/ads/a.gif', '/ads/.a.png'])(
     'renders nothing for unsafe image %s',
     (image_url) => {
       expect(render({ ...valid, image_url }).innerHTML).toBe('');

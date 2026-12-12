@@ -146,14 +146,21 @@ func TestAppConfigNormalizeDisablesInvalidHeaderAd(t *testing.T) {
 	}
 }
 
+// pngBytes 返回一个以 PNG 魔数开头、总长 size 的字节串（内容是否是完整 PNG 不影响校验）。
+func pngBytes(size int) []byte {
+	b := make([]byte, size)
+	copy(b, "\x89PNG\r\n\x1a\n")
+	return b
+}
+
 // writeAdAsset 在 <dir>/ads/ 下写一个素材文件，返回配置目录。
-func writeAdAsset(t *testing.T, name string, size int) string {
+func writeAdAsset(t *testing.T, name string, data []byte) string {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, AdsDirName), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, AdsDirName, name), make([]byte, size), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, AdsDirName, name), data, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -161,114 +168,186 @@ func writeAdAsset(t *testing.T, name string, size int) string {
 
 func TestHeaderAdResolveAsset(t *testing.T) {
 	base := HeaderAdConfig{Enabled: true, ImageURL: "/ads/a.png", LinkURL: "https://example.com"}
-
-	t.Run("existing file", func(t *testing.T) {
-		dir := writeAdAsset(t, "a.png", 10)
+	resolve := func(dir string, mutate func(*HeaderAdConfig)) HeaderAdConfig {
 		c := base
+		if mutate != nil {
+			mutate(&c)
+		}
 		c.resolveAsset(dir)
-		if !c.Enabled || c.AssetPath != filepath.Join(dir, AdsDirName, "a.png") {
-			t.Fatalf("got Enabled=%v AssetPath=%q", c.Enabled, c.AssetPath)
+		return c
+	}
+
+	t.Run("existing png", func(t *testing.T) {
+		dir := writeAdAsset(t, "a.png", pngBytes(64))
+		c := resolve(dir, nil)
+		if !c.Enabled || c.AssetDir != filepath.Join(dir, AdsDirName) {
+			t.Fatalf("got Enabled=%v AssetDir=%q", c.Enabled, c.AssetDir)
 		}
 	})
-
 	t.Run("missing file disables", func(t *testing.T) {
-		c := base
-		c.resolveAsset(t.TempDir())
-		if c.Enabled || c.AssetPath != "" {
-			t.Fatalf("got Enabled=%v AssetPath=%q", c.Enabled, c.AssetPath)
+		if c := resolve(t.TempDir(), nil); c.Enabled || c.AssetDir != "" {
+			t.Fatalf("got Enabled=%v AssetDir=%q", c.Enabled, c.AssetDir)
 		}
 	})
-
 	t.Run("oversize file disables", func(t *testing.T) {
-		dir := writeAdAsset(t, "a.png", maxAdAssetBytes+1)
-		c := base
-		c.resolveAsset(dir)
-		if c.Enabled {
+		if c := resolve(writeAdAsset(t, "a.png", pngBytes(maxAdAssetBytes+1)), nil); c.Enabled {
 			t.Fatal("oversize asset must disable the ad")
 		}
 	})
-
 	t.Run("exactly max size is accepted", func(t *testing.T) {
-		dir := writeAdAsset(t, "a.png", maxAdAssetBytes)
-		c := base
-		c.resolveAsset(dir)
-		if !c.Enabled {
+		if c := resolve(writeAdAsset(t, "a.png", pngBytes(maxAdAssetBytes)), nil); !c.Enabled {
 			t.Fatal("asset at the size limit must be accepted")
 		}
 	})
-
+	t.Run("gif renamed to png disables", func(t *testing.T) {
+		if c := resolve(writeAdAsset(t, "a.png", []byte("GIF89a....")), nil); c.Enabled {
+			t.Fatal("content not matching the extension must disable the ad")
+		}
+	})
+	t.Run("svg renamed to webp disables", func(t *testing.T) {
+		dir := writeAdAsset(t, "a.webp", []byte("<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>"))
+		if c := resolve(dir, func(c *HeaderAdConfig) { c.ImageURL = "/ads/a.webp" }); c.Enabled {
+			t.Fatal("svg disguised as webp must disable the ad")
+		}
+	})
+	t.Run("real jpeg and webp accepted", func(t *testing.T) {
+		jpg := writeAdAsset(t, "a.jpg", []byte{0xFF, 0xD8, 0xFF, 0xE0, 0, 0})
+		if c := resolve(jpg, func(c *HeaderAdConfig) { c.ImageURL = "/ads/a.jpg" }); !c.Enabled {
+			t.Fatal("jpeg must be accepted")
+		}
+		webp := writeAdAsset(t, "a.webp", []byte("RIFF\x00\x00\x00\x00WEBPVP8 "))
+		if c := resolve(webp, func(c *HeaderAdConfig) { c.ImageURL = "/ads/a.webp" }); !c.Enabled {
+			t.Fatal("webp must be accepted")
+		}
+	})
 	t.Run("symlink disables", func(t *testing.T) {
-		dir := writeAdAsset(t, "real.png", 10)
-		if err := os.Symlink(filepath.Join(dir, AdsDirName, "real.png"), filepath.Join(dir, AdsDirName, "a.png")); err != nil {
+		dir := writeAdAsset(t, "real.png", pngBytes(64))
+		if err := os.Symlink("real.png", filepath.Join(dir, AdsDirName, "a.png")); err != nil {
 			t.Skip("symlink unsupported:", err)
 		}
-		c := base
-		c.resolveAsset(dir)
-		if c.Enabled {
+		if c := resolve(dir, nil); c.Enabled {
 			t.Fatal("symlinked asset must disable the ad")
 		}
 	})
-
+	t.Run("ads dir symlink disables", func(t *testing.T) {
+		real := writeAdAsset(t, "a.png", pngBytes(64))
+		dir := t.TempDir()
+		if err := os.Symlink(filepath.Join(real, AdsDirName), filepath.Join(dir, AdsDirName)); err != nil {
+			t.Skip("symlink unsupported:", err)
+		}
+		if c := resolve(dir, nil); c.Enabled {
+			t.Fatal("symlinked ads dir must disable the ad")
+		}
+	})
 	t.Run("directory disables", func(t *testing.T) {
 		dir := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(dir, AdsDirName, "a.png"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		c := base
-		c.resolveAsset(dir)
-		if c.Enabled {
+		if c := resolve(dir, nil); c.Enabled {
 			t.Fatal("directory asset must disable the ad")
 		}
 	})
-
 	t.Run("https image needs no local file", func(t *testing.T) {
-		c := base
-		c.ImageURL = "https://cdn.example.com/a.png"
-		c.resolveAsset(t.TempDir())
-		if !c.Enabled || c.AssetPath != "" {
-			t.Fatalf("got Enabled=%v AssetPath=%q", c.Enabled, c.AssetPath)
+		c := resolve(t.TempDir(), func(c *HeaderAdConfig) { c.ImageURL = "https://cdn.example.com/a.png" })
+		if !c.Enabled || c.AssetDir != "" {
+			t.Fatalf("got Enabled=%v AssetDir=%q", c.Enabled, c.AssetDir)
 		}
 	})
-
-	t.Run("disabled config skips check", func(t *testing.T) {
-		c := base
-		c.Enabled = false
-		c.AssetPath = "/stale"
-		c.resolveAsset(t.TempDir())
-		if c.AssetPath != "" {
-			t.Fatal("disabled config must clear AssetPath")
+	t.Run("disabled config clears AssetDir", func(t *testing.T) {
+		c := resolve(t.TempDir(), func(c *HeaderAdConfig) { c.Enabled = false; c.AssetDir = "/stale" })
+		if c.AssetDir != "" {
+			t.Fatal("disabled config must clear AssetDir")
 		}
 	})
 }
 
-func TestHeaderAdAssetFor(t *testing.T) {
+func TestHeaderAdOpenAsset(t *testing.T) {
 	now := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
-	c := HeaderAdConfig{Enabled: true, ImageURL: "/ads/a.webp", LinkURL: "https://example.com", AssetPath: "/cfg/ads/a.webp"}
+	newAd := func(t *testing.T) (HeaderAdConfig, string) {
+		dir := writeAdAsset(t, "a.png", pngBytes(64))
+		c := HeaderAdConfig{Enabled: true, ImageURL: "/ads/a.png", LinkURL: "https://example.com"}
+		c.resolveAsset(dir)
+		if !c.Enabled {
+			t.Fatal("setup: asset should resolve")
+		}
+		return c, filepath.Join(dir, AdsDirName)
+	}
+	open := func(c HeaderAdConfig, name string) bool {
+		a, ok := c.OpenAsset(name, now)
+		if ok {
+			a.File.Close()
+		}
+		return ok
+	}
 
-	if path, ct, ok := c.AssetFor("a.webp", now); !ok || path != "/cfg/ads/a.webp" || ct != "image/webp" {
-		t.Fatalf("AssetFor(match) = %q %q %v", path, ct, ok)
-	}
-	if _, _, ok := c.AssetFor("other.webp", now); ok {
-		t.Fatal("only the configured file may be served")
-	}
-	if _, _, ok := c.AssetFor("../a.webp", now); ok {
-		t.Fatal("path-like names must not match")
-	}
-	off := c
-	off.Enabled = false
-	if _, _, ok := off.AssetFor("a.webp", now); ok {
-		t.Fatal("disabled ad must not serve its asset")
-	}
-	expired := c
-	expired.ExpiresAt = "2026-12-31"
-	if _, _, ok := expired.AssetFor("a.webp", now); ok {
-		t.Fatal("expired ad must not serve its asset")
-	}
-	remote := c
-	remote.AssetPath = ""
-	if _, _, ok := remote.AssetFor("a.webp", now); ok {
-		t.Fatal("unresolved asset must not be served")
-	}
+	t.Run("configured file opens", func(t *testing.T) {
+		c, _ := newAd(t)
+		a, ok := c.OpenAsset("a.png", now)
+		if !ok {
+			t.Fatal("configured asset must open")
+		}
+		defer a.File.Close()
+		if a.ContentType != "image/png" || a.Size != 64 {
+			t.Fatalf("got %+v", a)
+		}
+	})
+	t.Run("other names and states refused", func(t *testing.T) {
+		c, _ := newAd(t)
+		if open(c, "other.png") || open(c, "../a.png") {
+			t.Fatal("only the configured file may be served")
+		}
+		off := c
+		off.Enabled = false
+		expired := c
+		expired.ExpiresAt = "2026-12-31"
+		unresolved := c
+		unresolved.AssetDir = ""
+		if open(off, "a.png") || open(expired, "a.png") || open(unresolved, "a.png") {
+			t.Fatal("disabled/expired/unresolved ad must not serve its asset")
+		}
+	})
+	t.Run("another real file in ads dir is not served", func(t *testing.T) {
+		c, adsDir := newAd(t)
+		if err := os.WriteFile(filepath.Join(adsDir, "b.png"), pngBytes(64), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if open(c, "b.png") {
+			t.Fatal("a file other than the configured asset must not be served, even if it exists")
+		}
+	})
+	t.Run("replaced by symlink to outside file after load", func(t *testing.T) {
+		c, adsDir := newAd(t)
+		secret := filepath.Join(t.TempDir(), "secret.png")
+		if err := os.WriteFile(secret, pngBytes(64), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		os.Remove(filepath.Join(adsDir, "a.png"))
+		if err := os.Symlink(secret, filepath.Join(adsDir, "a.png")); err != nil {
+			t.Skip("symlink unsupported:", err)
+		}
+		if open(c, "a.png") {
+			t.Fatal("asset swapped to a symlink after load must not be served")
+		}
+	})
+	t.Run("grown past limit after load", func(t *testing.T) {
+		c, adsDir := newAd(t)
+		if err := os.WriteFile(filepath.Join(adsDir, "a.png"), pngBytes(maxAdAssetBytes+1), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if open(c, "a.png") {
+			t.Fatal("asset grown past the limit after load must not be served")
+		}
+	})
+	t.Run("replaced by other format after load", func(t *testing.T) {
+		c, adsDir := newAd(t)
+		if err := os.WriteFile(filepath.Join(adsDir, "a.png"), []byte("GIF89a...."), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if open(c, "a.png") {
+			t.Fatal("asset replaced by another format after load must not be served")
+		}
+	})
 }
 
 // TestLoadResolvesHeaderAdAsset 守卫 Loader.Load 真的调用了素材核对：文件在则开启，缺失则关闭但加载成功。
@@ -298,14 +377,14 @@ header_ad:
 	if err := os.MkdirAll(filepath.Join(dir, AdsDirName), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, AdsDirName, "a.png"), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, AdsDirName, "a.png"), pngBytes(64), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err = NewLoader().Load(path)
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if !cfg.HeaderAd.Enabled || cfg.HeaderAd.AssetPath == "" {
+	if !cfg.HeaderAd.Enabled || cfg.HeaderAd.AssetDir == "" {
 		t.Fatalf("existing asset must keep the ad enabled, got %+v", cfg.HeaderAd)
 	}
 }

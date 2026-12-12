@@ -118,13 +118,13 @@ func TestMissingAdAssetReturns404(t *testing.T) {
 func TestHeaderAdAssetRoute(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	dir := t.TempDir()
-	asset := filepath.Join(dir, "a.webp")
+	asset := filepath.Join(dir, "a.webp") // dir 充当 ads 目录（AssetDir）
 	body := []byte("RIFF\x00\x00\x00\x00WEBPfake")
 	if err := os.WriteFile(asset, body, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cfg := &config.AppConfig{HeaderAd: config.HeaderAdConfig{
-		Enabled: true, ImageURL: "/ads/a.webp", LinkURL: "https://example.com", AssetPath: asset,
+		Enabled: true, ImageURL: "/ads/a.webp", LinkURL: "https://example.com", AssetDir: dir,
 	}}
 	// 用生产同款 NewServer 搭路由：漏注册 /ads/ 路由或漏排除 gzip 都会在这里暴露
 	srv := NewServer(nil, cfg, "0", nil, nil, nil)
