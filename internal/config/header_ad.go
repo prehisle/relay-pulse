@@ -106,6 +106,12 @@ var adAssetSignatures = map[string]func([]byte) bool{
 //   - O_NONBLOCK 打开，遇到被换成 FIFO 的条目不会卡住；
 //   - 对实际打开的描述符检查普通文件、大小上限与文件头魔数。
 //
+// 承诺范围：HTTP 访客只能拿到 adsDir 内、通过上述检查的静态图，拿不到目录外的任何文件。
+// 不防御已对 config 目录或 ads 目录有写权限的人——他们本来就能改 config.yaml 或直接换素材内容。
+// 因此以下两个检查与打开之间的时间窗口是已接受的：adsDir 在 Lstat 与 OpenRoot 之间被换成符号链接
+// （需要 config 目录写权限）；素材在 root.Lstat 与 root.OpenFile 之间被换成 ads 内的相对符号链接
+// （os.Root 保证目标仍在 ads 内，结果至多是 ads 里另一张通过检查的图）。
+//
 // 返回的文件由调用方关闭；HTTP 侧只应读取前 info.Size() 字节。
 func openAdFile(adsDir, name string) (*os.File, os.FileInfo, error) {
 	dirInfo, err := os.Lstat(adsDir)
