@@ -155,11 +155,15 @@ func (h *Handler) queryAndSerialize(ctx context.Context, period, align string, t
 	}
 	// 页头广告位：仅在启用且未过期时下发；关闭/过期时不带该字段（前端据此不渲染）
 	if headerAd.ActiveAt(time.Now().UTC()) {
-		meta["header_ad"] = gin.H{
+		ad := gin.H{
 			"image_url": headerAd.ImageURL,
 			"link_url":  headerAd.LinkURL,
 			"alt":       headerAd.Alt,
 		}
+		if headerAd.ImageURLLight != "" {
+			ad["image_url_light"] = headerAd.ImageURLLight
+		}
+		meta["header_ad"] = ad
 	}
 	// 仅在使用对齐模式时返回额外的时间范围信息
 	if align != "" {

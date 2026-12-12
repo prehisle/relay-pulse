@@ -48,12 +48,15 @@ interface UseMonitorDataOptions {
   rpdiagScoresLoaded?: boolean;
 }
 
-// 只接受三个字段都是字符串的广告对象；异常形态（{}、字段缺失、类型不对）一律视为无广告
+// image_url/link_url 必须是字符串，否则视为无广告（{}、字段缺失、类型不对）；
+// 可选的 image_url_light 不是字符串时只丢掉它
 export function parseHeaderAd(raw: unknown): HeaderAd | null {
   if (!raw || typeof raw !== 'object') return null;
-  const { image_url, link_url, alt } = raw as Record<string, unknown>;
+  const { image_url, image_url_light, link_url, alt } = raw as Record<string, unknown>;
   if (typeof image_url !== 'string' || typeof link_url !== 'string') return null;
-  return { image_url, link_url, alt: typeof alt === 'string' ? alt : '' };
+  const ad: HeaderAd = { image_url, link_url, alt: typeof alt === 'string' ? alt : '' };
+  if (typeof image_url_light === 'string' && image_url_light !== '') ad.image_url_light = image_url_light;
+  return ad;
 }
 
 export function useMonitorData({

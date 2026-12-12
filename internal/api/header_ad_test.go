@@ -62,6 +62,15 @@ func TestStatusMetaHeaderAd(t *testing.T) {
 		}
 	})
 
+	t.Run("light image emitted when configured", func(t *testing.T) {
+		ad := active
+		ad.ImageURLLight = "/ads/demo-light.png"
+		got, ok := statusMeta(t, ad)["header_ad"].(map[string]any)
+		if !ok || got["image_url_light"] != "/ads/demo-light.png" || got["image_url"] != "/ads/demo.png" {
+			t.Fatalf("header_ad = %#v, want image_url_light alongside image_url", got)
+		}
+	})
+
 	t.Run("no expiry date emits field", func(t *testing.T) {
 		if _, ok := statusMeta(t, active)["header_ad"]; !ok {
 			t.Fatal("header_ad should be present when expires_at is empty")

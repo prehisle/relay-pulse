@@ -48,3 +48,14 @@ body {
 .scrollbar-hide::-webkit-scrollbar {
   display: none;  /* Chrome, Safari and Opera */
 }
+
+/* 页头广告按主题切图（HeaderAd.tsx）：浅色主题显示 image_url_light，其余主题显示 image_url。
+   写在 layer 之外，优先级高于 Tailwind 的 .block。新增主题时按 isDark 归到对应一侧。 */
+:root[data-theme='light-cool'] .header-ad-dark,
+:root[data-theme='light-warm'] .header-ad-dark {
+  display: none;
+}
+
+:root:not([data-theme='light-cool']):not([data-theme='light-warm']) .header-ad-light {
+  display: none;
+}

@@ -41,19 +41,40 @@ function isSafeImage(url: string): boolean {
  * 页头广告位（meta.header_ad）。
  * - 高度上限 48px、宽度随图片比例自适应；空间不够时等比缩小，不挤压两侧按钮
  * - 不加常驻边框（素材通常自带边框，叠加会成双框），仅悬停时描边
- * - 角标明示「广告」；链接 rel=sponsored，新窗口打开、不带来源页
- * - 图片加载失败时整块不渲染（不留破图）
- * - loading=lazy：窄屏下容器被 CSS 隐藏时浏览器不会下载素材
+ * - 右下角低调角标明示「广告」：底色/字色跟随主题令牌，任何主题、任何素材上对比度都稳定；链接 rel=sponsored，新窗口打开、不带来源页
+ * - 有 image_url_light 时按主题切换：两张图都渲染，由 index.css 按 data-theme 隐藏另一张
+ *   （主题状态不在 React 里共享，走 CSS 才能跟随切换）；loading=lazy 让隐藏的那张不下载
+ * - 主图加载失败时整块不渲染（不留破图）；浅色图失败、地址不合法或与主图相同时退回只用主图
+ * - 失败记录绑定当前这组图片地址：轮询换了图就重新开始，不让上一期的失败隐藏新图
  */
 export function HeaderAd({ ad, className = 'block' }: HeaderAdProps) {
   const { t } = useTranslation();
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const srcKey = `${ad.image_url}\n${ad.image_url_light ?? ''}`;
+  const [failState, setFailState] = useState<{ key: string; srcs: string[] }>({ key: srcKey, srcs: [] });
+  // 地址一变就清空失败记录（渲染期调整状态），A→B→A 轮换回来时 A 也会重新尝试
+  if (failState.key !== srcKey) {
+    setFailState({ key: srcKey, srcs: [] });
+  }
+  const failed = failState.srcs;
 
-  if (!isSafeLink(ad.link_url) || !isSafeImage(ad.image_url) || failedSrc === ad.image_url) {
+  if (!isSafeLink(ad.link_url) || !isSafeImage(ad.image_url) || failed.includes(ad.image_url)) {
     return null;
   }
 
+  const lightSrc =
+    ad.image_url_light &&
+    ad.image_url_light !== ad.image_url &&
+    isSafeImage(ad.image_url_light) &&
+    !failed.includes(ad.image_url_light)
+      ? ad.image_url_light
+      : null;
   const label = t('header.adLabel');
+  const markFailed = (src: string) => () =>
+    // 只记到产生这次失败的那组地址上：上一期图片迟到的 onError 不污染新一期
+    setFailState((prev) =>
+      prev.key !== srcKey || prev.srcs.includes(src) ? prev : { key: srcKey, srcs: [...prev.srcs, src] },
+    );
+  const imgClass = 'h-auto w-auto max-h-12 max-w-full object-contain';
 
   return (
     <a
@@ -67,12 +88,22 @@ export function HeaderAd({ ad, className = 'block' }: HeaderAdProps) {
       <img
         src={ad.image_url}
         alt={ad.alt}
-        className="block h-auto w-auto max-h-12 max-w-full object-contain"
+        className={`block ${imgClass}${lightSrc ? ' header-ad-dark' : ''}`}
         loading="lazy"
         decoding="async"
-        onError={() => setFailedSrc(ad.image_url)}
+        onError={markFailed(ad.image_url)}
       />
-      <span className="absolute top-0 right-0 px-1 py-px text-[10px] leading-tight rounded-bl bg-black/55 text-white/85 pointer-events-none">
+      {lightSrc && (
+        <img
+          src={lightSrc}
+          alt={ad.alt}
+          className={`block ${imgClass} header-ad-light`}
+          loading="lazy"
+          decoding="async"
+          onError={markFailed(lightSrc)}
+        />
+      )}
+      <span className="absolute bottom-0 right-0 px-1 py-px text-[10px] leading-tight rounded-tl bg-surface/95 text-secondary pointer-events-none">
         {label}
       </span>
     </a>

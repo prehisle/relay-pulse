@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -21,6 +22,7 @@ import (
 // 启用状态下任一字段非法则告警并置为关闭（见 HeaderAdConfig 注释）。
 func (c *HeaderAdConfig) normalize() {
 	c.ImageURL = strings.TrimSpace(c.ImageURL)
+	c.ImageURLLight = strings.TrimSpace(c.ImageURLLight)
 	c.LinkURL = strings.TrimSpace(c.LinkURL)
 	c.Alt = strings.TrimSpace(c.Alt)
 	c.ExpiresAt = strings.TrimSpace(c.ExpiresAt)
@@ -49,6 +51,9 @@ func (c *HeaderAdConfig) invalidReason() string {
 	}
 	if !isSafeAdImageURL(c.ImageURL) {
 		return "image_url 只允许站内素材 /ads/<文件名>（png/jpg/webp）或 https 地址"
+	}
+	if c.ImageURLLight != "" && !isSafeAdImageURL(c.ImageURLLight) {
+		return "image_url_light 只允许站内素材 /ads/<文件名>（png/jpg/webp）或 https 地址"
 	}
 	if c.LinkURL == "" {
 		return "link_url 不能为空"
@@ -160,23 +165,41 @@ func openAdFile(adsDir, name string) (*os.File, os.FileInfo, error) {
 	return f, info, nil
 }
 
-// resolveAsset 在加载配置时核对站内素材（openAdFile 的全部条件），不满足则告警并关闭广告——
-// 与值校验同一取舍，不让整份配置失败。通过时记下素材目录供 /ads/ 路由读取。https 素材不涉及本地文件。
+// imageURLs 返回已配置的广告图地址（image_url 与可选的 image_url_light）。
+func (c *HeaderAdConfig) imageURLs() []string {
+	if c.ImageURLLight == "" {
+		return []string{c.ImageURL}
+	}
+	return []string{c.ImageURL, c.ImageURLLight}
+}
+
+// resolveAsset 在加载配置时核对每张站内素材（openAdFile 的全部条件），任一张不满足就告警并关闭广告——
+// 与值校验同一取舍，不让整份配置失败；浅色图坏了也整体关闭，免得浅色主题下露出未审核的回退效果。
+// 通过时记下素材目录供 /ads/ 路由读取。https 素材不涉及本地文件。
 func (c *HeaderAdConfig) resolveAsset(configDir string) {
 	c.AssetDir = ""
-	name, local := strings.CutPrefix(c.ImageURL, adsURLPrefix)
-	if !c.Enabled || !local {
+	if !c.Enabled {
 		return
 	}
 	adsDir := filepath.Join(configDir, AdsDirName)
-	f, _, err := openAdFile(adsDir, name)
-	if err != nil {
-		logger.Warn("config", "header_ad 素材无效，广告位已按关闭处理", "image_url", c.ImageURL, "reason", err.Error())
-		c.Enabled = false
-		return
+	anyLocal := false
+	for _, u := range c.imageURLs() {
+		name, local := strings.CutPrefix(u, adsURLPrefix)
+		if !local {
+			continue
+		}
+		f, _, err := openAdFile(adsDir, name)
+		if err != nil {
+			logger.Warn("config", "header_ad 素材无效，广告位已按关闭处理", "image_url", u, "reason", err.Error())
+			c.Enabled = false
+			return
+		}
+		f.Close()
+		anyLocal = true
 	}
-	f.Close()
-	c.AssetDir = adsDir
+	if anyLocal {
+		c.AssetDir = adsDir
+	}
 }
 
 // AdAsset 是一次 HTTP 请求要发送的素材；File 由调用方关闭，只读取前 Size 字节。
@@ -187,11 +210,11 @@ type AdAsset struct {
 	ContentType string
 }
 
-// OpenAsset 打开当前正在投放的站内素材：只有请求的文件名恰好是配置里那一个、且广告在 nowUTC 有效时才打开，
-// 其余一律视为不存在——/ads/ 路由因此只暴露一个文件。打开时重新执行 openAdFile 的全部检查，
-// 加载之后文件被替换（符号链接、超限、换了格式）同样拒绝。
+// OpenAsset 打开当前正在投放的站内素材：只有请求的文件名恰好是配置里的 image_url 或 image_url_light、
+// 且广告在 nowUTC 有效时才打开，其余一律视为不存在——/ads/ 路由因此最多只暴露这两个文件。
+// 打开时重新执行 openAdFile 的全部检查，加载之后文件被替换（符号链接、超限、换了格式）同样拒绝。
 func (c *HeaderAdConfig) OpenAsset(name string, nowUTC time.Time) (*AdAsset, bool) {
-	if c.AssetDir == "" || !c.ActiveAt(nowUTC) || adsURLPrefix+name != c.ImageURL {
+	if c.AssetDir == "" || !c.ActiveAt(nowUTC) || !slices.Contains(c.imageURLs(), adsURLPrefix+name) {
 		return nil, false
 	}
 	ct, known := adAssetContentTypes[strings.ToLower(filepath.Ext(name))]
