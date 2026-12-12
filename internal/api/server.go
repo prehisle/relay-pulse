@@ -278,7 +278,7 @@ func NewServer(store storage.Storage, cfg *config.AppConfig, port string, autoMo
 	router.POST("/api/admin/monitors/:key/probe", handler.AdminProbeMonitor)
 	router.GET("/api/admin/monitors/:key/logs", handler.AdminGetMonitorLogs)
 
-	// 页头广告位素材（配置目录 ads/ 下当前投放的那一个文件）
+	// 页头广告位素材（配置目录 ads/ 下当前投放的一至两张图）
 	router.GET("/ads/:name", handler.GetHeaderAdAsset)
 	router.HEAD("/ads/:name", handler.GetHeaderAdAsset)
 

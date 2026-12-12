@@ -66,6 +66,13 @@ func TestHeaderAdNormalize(t *testing.T) {
 		{"NEL in image path", func(c *HeaderAdConfig) { c.ImageURL = "/ads/a\u0085b.png" }, false},
 		{"triple slash https link", func(c *HeaderAdConfig) { c.LinkURL = "https:///evil.example" }, false},
 		{"empty userinfo link", func(c *HeaderAdConfig) { c.LinkURL = "https://@evil.example" }, false},
+		{"valid local light image", func(c *HeaderAdConfig) { c.ImageURLLight = "/ads/demo-light.png" }, true},
+		{"valid https light image", func(c *HeaderAdConfig) { c.ImageURLLight = "https://cdn.example.com/l.webp" }, true},
+		{"light image spaces trimmed", func(c *HeaderAdConfig) { c.ImageURLLight = "  /ads/demo-light.png  " }, true},
+		{"svg light image", func(c *HeaderAdConfig) { c.ImageURLLight = "/ads/l.svg" }, false},
+		{"http light image", func(c *HeaderAdConfig) { c.ImageURLLight = "http://cdn.example.com/l.png" }, false},
+		{"protocol relative light image", func(c *HeaderAdConfig) { c.ImageURLLight = "//evil.example/l.png" }, false},
+		{"dotdot light image", func(c *HeaderAdConfig) { c.ImageURLLight = "/ads/../config.yaml" }, false},
 		{"bad expiry format", func(c *HeaderAdConfig) { c.ExpiresAt = "2027/01/31" }, false},
 		{"impossible expiry date", func(c *HeaderAdConfig) { c.ExpiresAt = "2027-02-30" }, false},
 	}
@@ -254,6 +261,41 @@ func TestHeaderAdResolveAsset(t *testing.T) {
 			t.Fatalf("got Enabled=%v AssetDir=%q", c.Enabled, c.AssetDir)
 		}
 	})
+	t.Run("light image resolved too", func(t *testing.T) {
+		dir := writeAdAsset(t, "a.png", pngBytes(64))
+		if err := os.WriteFile(filepath.Join(dir, AdsDirName, "l.png"), pngBytes(64), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c := resolve(dir, func(c *HeaderAdConfig) { c.ImageURLLight = "/ads/l.png" })
+		if !c.Enabled || c.AssetDir != filepath.Join(dir, AdsDirName) {
+			t.Fatalf("got Enabled=%v AssetDir=%q", c.Enabled, c.AssetDir)
+		}
+	})
+	t.Run("missing light image disables", func(t *testing.T) {
+		dir := writeAdAsset(t, "a.png", pngBytes(64))
+		if c := resolve(dir, func(c *HeaderAdConfig) { c.ImageURLLight = "/ads/l.png" }); c.Enabled || c.AssetDir != "" {
+			t.Fatalf("got Enabled=%v AssetDir=%q", c.Enabled, c.AssetDir)
+		}
+	})
+	t.Run("bad light image content disables", func(t *testing.T) {
+		dir := writeAdAsset(t, "a.png", pngBytes(64))
+		if err := os.WriteFile(filepath.Join(dir, AdsDirName, "l.png"), []byte("GIF89a...."), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if c := resolve(dir, func(c *HeaderAdConfig) { c.ImageURLLight = "/ads/l.png" }); c.Enabled {
+			t.Fatal("invalid light asset must disable the ad")
+		}
+	})
+	t.Run("https main image with local light image", func(t *testing.T) {
+		dir := writeAdAsset(t, "l.png", pngBytes(64))
+		c := resolve(dir, func(c *HeaderAdConfig) {
+			c.ImageURL = "https://cdn.example.com/a.png"
+			c.ImageURLLight = "/ads/l.png"
+		})
+		if !c.Enabled || c.AssetDir != filepath.Join(dir, AdsDirName) {
+			t.Fatalf("got Enabled=%v AssetDir=%q", c.Enabled, c.AssetDir)
+		}
+	})
 	t.Run("disabled config clears AssetDir", func(t *testing.T) {
 		c := resolve(t.TempDir(), func(c *HeaderAdConfig) { c.Enabled = false; c.AssetDir = "/stale" })
 		if c.AssetDir != "" {
@@ -305,6 +347,29 @@ func TestHeaderAdOpenAsset(t *testing.T) {
 		unresolved.AssetDir = ""
 		if open(off, "a.png") || open(expired, "a.png") || open(unresolved, "a.png") {
 			t.Fatal("disabled/expired/unresolved ad must not serve its asset")
+		}
+	})
+	t.Run("configured light file opens", func(t *testing.T) {
+		c, adsDir := newAd(t)
+		if open(c, "l.png") {
+			t.Fatal("light asset must not be served before it is configured")
+		}
+		if err := os.WriteFile(filepath.Join(adsDir, "l.png"), pngBytes(32), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c.ImageURLLight = "/ads/l.png"
+		a, ok := c.OpenAsset("l.png", now)
+		if !ok {
+			t.Fatal("configured light asset must open")
+		}
+		defer a.File.Close()
+		if a.Size != 32 || !open(c, "a.png") || open(c, "other.png") {
+			t.Fatalf("got %+v; main asset must still open, others refused", a)
+		}
+		expired := c
+		expired.ExpiresAt = "2026-12-31"
+		if open(expired, "l.png") {
+			t.Fatal("expired ad must not serve its light asset")
 		}
 	})
 	t.Run("another real file in ads dir is not served", func(t *testing.T) {

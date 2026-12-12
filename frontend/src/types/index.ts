@@ -125,9 +125,10 @@ export interface MonitorResult {
   timeline: TimePoint[];
 }
 
-// 页头广告位（meta.header_ad）。后端已校验：image_url 为站内素材 /ads/<文件名> 或 https，link_url 为 https。
+// 页头广告位（meta.header_ad）。后端已校验：image_url / image_url_light 为站内素材 /ads/<文件名> 或 https，link_url 为 https。
 export interface HeaderAd {
   image_url: string;
+  image_url_light?: string; // 浅色主题用图（可选，规则同 image_url）
   link_url: string;
   alt: string;
 }

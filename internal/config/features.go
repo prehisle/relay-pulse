@@ -155,6 +155,10 @@ type HeaderAdConfig struct {
 	// 也接受 https 绝对地址（不推荐：会把访客 IP/来源页暴露给第三方，且对方可不经审核换图）。
 	ImageURL string `yaml:"image_url" json:"image_url"`
 
+	// 浅色主题用的广告图（可选，规则同 image_url）。为空时所有主题都用 image_url；
+	// 设置后前端在浅色主题（light-cool/light-warm）显示它，暗色主题仍显示 image_url。
+	ImageURLLight string `yaml:"image_url_light" json:"image_url_light"`
+
 	// 点击跳转地址（仅允许 https）
 	LinkURL string `yaml:"link_url" json:"link_url"`
 
@@ -164,7 +168,7 @@ type HeaderAdConfig struct {
 	// 到期日（YYYY-MM-DD，CST 口径：当天仍显示，次日 00:00 起不再下发；为空表示不设到期）
 	ExpiresAt string `yaml:"expires_at" json:"expires_at"`
 
-	// 运行时字段：站内素材所在目录的绝对路径（加载配置时由 resolveAsset 核对通过后填写；https 素材为空）
+	// 运行时字段：站内素材所在目录的绝对路径（加载配置时由 resolveAsset 核对通过后填写；两张图都不是站内素材时为空）
 	AssetDir string `yaml:"-" json:"-"`
 }
 

@@ -10,7 +10,7 @@ import (
 
 // GetHeaderAdAsset 提供页头广告位的站内素材（GET/HEAD /ads/:name）。
 // 素材放在配置目录的 ads/ 子目录，换图只需上传文件并改 config.yaml，不用发版。
-// 只放行当前正在投放的那一个文件（config.HeaderAdConfig.OpenAsset，打开时重做全部安全检查），其余文件名、
+// 只放行当前正在投放的素材，即 image_url 与可选的 image_url_light（config.HeaderAdConfig.OpenAsset，打开时重做全部安全检查），其余文件名、
 // 广告关闭或已过期时一律 404——不回退首页 HTML，免得 CDN 把 HTML 当图片缓存。
 func (h *Handler) GetHeaderAdAsset(c *gin.Context) {
 	name := c.Param("name")

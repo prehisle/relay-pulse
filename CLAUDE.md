@@ -235,7 +235,7 @@ HTTP 响应
 - `degraded_weight`（默认 0.7）是黄色状态计入可用率的权重，不是阈值。
 - `cache_ttl` 按 period 分档：90m/24h=10s，7d/30d=60s。
 - `hide_price_column` / `hide_category_filter` / `hide_vendor_filter` / `hide_drawing_column` 是**运行时**开关，改 yaml 热更新即生效、经 `/api/status` meta 下发前端。**后两个只隐藏筛选入口**：`category`/`model_vendor` 字段照常下发（`hide_vendor_filter` 下**模型名前的厂商图标也照常渲染**——图标是观察维度、筛选器是操作轴，刻意解耦），URL 里残留的 `?category=`/`?vendor=` 视为未选中（参数保留不删，关掉开关即恢复原选择）。三者都走 `useMonitorData` 内的 **effective 派生**而非 effect 抹 URL——后者已被证伪（`setSearchParams` 的 prev 是上一次渲染的，会被紧随其后的 sort 清理覆盖回去）。
-- `header_ad`（页头广告位）**字段值非法只告警并关掉广告，不让整份配置加载失败**——这是刻意与其它字段 fail-closed 相反的取舍（一条广告笔误不该让监测起不来）。只在「开启且未过期」时出现在 `/api/status` 的 `meta.header_ad`；到期判断与赞助 `expires_at` 共用 `config.IsExpiredDate`（北京时间，当天有效）。素材放在配置目录 `ads/`（不进镜像，换图不发版），加载时核对文件存在/普通文件/≤1MB，不满足同样只关广告；`/ads/:name` 只放行当前投放的那一个文件，其余 404（不回退首页，否则 CDN 会把 HTML 当图片缓存），且排除在 gzip 之外。只收 png/jpg/webp：SVG 同源直开会执行脚本，GIF 是动画。
+- `header_ad`（页头广告位）**字段值非法只告警并关掉广告，不让整份配置加载失败**——这是刻意与其它字段 fail-closed 相反的取舍（一条广告笔误不该让监测起不来）。只在「开启且未过期」时出现在 `/api/status` 的 `meta.header_ad`；到期判断与赞助 `expires_at` 共用 `config.IsExpiredDate`（北京时间，当天有效）。素材放在配置目录 `ads/`（不进镜像，换图不发版），加载时核对文件存在/普通文件/≤1MB，不满足同样只关广告；可选 `image_url_light` 给浅色主题用（前端两张都渲染、按 `data-theme` 用 CSS 隐藏另一张，因为主题状态不在 React 里共享；任一张站内图无效都整体关广告）；`/ads/:name` 只放行当前投放的这一两个文件，其余 404（不回退首页，否则 CDN 会把 HTML 当图片缓存），且排除在 gzip 之外。只收 png/jpg/webp：SVG 同源直开会执行脚本，GIF 是动画。
 - Onboarding 的 `enabled` **改了要重启容器**（不是热更新）；启用 onboarding 时允许**零 monitors 启动**。
 - `storage.archive.keep_days` 的 `0` = 永久保留，不是「不保留」。
 
