@@ -50,14 +50,14 @@ describe('HeaderAd', () => {
     expect(el.textContent).toContain('广告');
   });
 
-  it.each(['javascript:alert(1)', 'http://example.com', 'https:example.com', ' https://example.com', 'https:///evil.example', 'https://@evil.example', 'https://exa\tmple.com', 'https://example.com/\n', 'https://example.com/\u0001', 'https://example.com/a\u3000b', 'https://x@y.example', 'https://:443', 'https://example.com:65536', 'https://example.com:abc', 'https://exa\u200bmple.com', 'https://example.com/\u0081', 'https://example.com/\ufeff'])(
+  it.each(['javascript:alert(1)', 'http://example.com', 'https:example.com', ' https://example.com', 'https:///evil.example', 'https://@evil.example', 'https://exa\tmple.com', 'https://example.com/\n', 'https://example.com/\u0001', 'https://example.com/a\u3000b', 'https://x@y.example', 'https://:443', 'https://example.com:65536', 'https://example.com:abc', 'https://exa\u200bmple.com', 'https://example.com/\u0081', 'https://example.com/\ufeff', 'https://example.com\\@evil.example'])(
     'renders nothing for unsafe link %s',
     (link_url) => {
       expect(render({ ...valid, link_url }).innerHTML).toBe('');
     },
   );
 
-  it.each(['//evil.example/a.png', 'http://cdn.example.com/a.png', 'ads/a.png', '/\\evil.example/a.png', '/\t/evil.example/a.png', '/\n/evil.example/a.png', '/ads/a b.png', '/ads/a\u0085b.png', '/ads/a\ufeffb.png', '/ads/a\u0081b.png'])(
+  it.each(['//evil.example/a.png', 'http://cdn.example.com/a.png', 'ads/a.png', '/\\evil.example/a.png', '/\t/evil.example/a.png', '/\n/evil.example/a.png', '/ads/a b.png', '/ads/a\u0085b.png', '/ads/a\ufeffb.png', '/ads/a\u0081b.png', '/assets/a.png', '/a.png'])(
     'renders nothing for unsafe image %s',
     (image_url) => {
       expect(render({ ...valid, image_url }).innerHTML).toBe('');

@@ -8,7 +8,7 @@ interface HeaderAdProps {
   className?: string;
 }
 
-// 后端已校验 link_url 只能是 https、image_url 只能是站内路径或 https；
+// 后端已校验 link_url 只能是 https、image_url 只能是站内素材 /ads/<文件名> 或 https；
 // 这里再挡一道，避免旧后端/异常数据把 javascript: 等地址渲染成可点击链接。
 // 拒绝空白、控制字符（含 C1）、格式字符（零宽空格、BOM 等）与反斜杠，与后端
 // internal/config/header_ad.go 的 containsControlOrSpace 按同一组 Unicode 类别判定。
@@ -32,7 +32,8 @@ function isSafeLink(url: string): boolean {
 
 function isSafeImage(url: string): boolean {
   if (hasUnsafeChars(url)) return false;
-  return (url.startsWith('/') && !url.startsWith('//')) || isSafeLink(url);
+  // 站内素材只在 /ads/ 下（后端从配置目录 ads/ 提供），其余只接受 https
+  return url.startsWith('/ads/') || isSafeLink(url);
 }
 
 /**

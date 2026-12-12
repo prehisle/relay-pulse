@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -101,7 +103,7 @@ func TestMissingAdAssetReturns404(t *testing.T) {
 		path string
 		want int
 	}{
-		{"/ads/definitely-missing-202612.png", http.StatusNotFound},
+		{"/ads/sub/definitely-missing-202612.png", http.StatusNotFound},
 		{"/contact", http.StatusOK},
 	} {
 		w := httptest.NewRecorder()
@@ -109,5 +111,65 @@ func TestMissingAdAssetReturns404(t *testing.T) {
 		if w.Code != tc.want {
 			t.Errorf("GET %s = %d, want %d", tc.path, w.Code, tc.want)
 		}
+	}
+}
+
+// TestHeaderAdAssetRoute 走完整路由（含 gzip 中间件）：只放行当前投放的素材，类型/缓存头正确，不被 gzip。
+func TestHeaderAdAssetRoute(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	dir := t.TempDir()
+	asset := filepath.Join(dir, "a.webp")
+	body := []byte("RIFF\x00\x00\x00\x00WEBPfake")
+	if err := os.WriteFile(asset, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.AppConfig{HeaderAd: config.HeaderAdConfig{
+		Enabled: true, ImageURL: "/ads/a.webp", LinkURL: "https://example.com", AssetPath: asset,
+	}}
+	// 用生产同款 NewServer 搭路由：漏注册 /ads/ 路由或漏排除 gzip 都会在这里暴露
+	srv := NewServer(nil, cfg, "0", nil, nil, nil)
+	router := srv.router
+	h := srv.GetHandler()
+
+	// 用 webp：gzip 中间件默认只跳过 png/jpg/gif，webp 全靠 /ads/ 路径排除
+	req := httptest.NewRequest(http.MethodGet, "/ads/a.webp", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET configured asset = %d", w.Code)
+	}
+	if got := w.Header().Get("Content-Type"); got != "image/webp" {
+		t.Errorf("Content-Type = %q", got)
+	}
+	if got := w.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("X-Content-Type-Options = %q", got)
+	}
+	if got := w.Header().Get("Content-Encoding"); got != "" {
+		t.Errorf("asset must not be gzipped, Content-Encoding = %q", got)
+	}
+	if w.Body.String() != string(body) {
+		t.Errorf("body mismatch")
+	}
+
+	head := httptest.NewRecorder()
+	router.ServeHTTP(head, httptest.NewRequest(http.MethodHead, "/ads/a.webp", nil))
+	if head.Code != http.StatusOK {
+		t.Errorf("HEAD configured asset = %d", head.Code)
+	}
+
+	for _, p := range []string{"/ads/other.webp", "/ads/a.WEBP"} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, p, nil))
+		if w.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", p, w.Code)
+		}
+	}
+
+	h.UpdateConfig(&config.AppConfig{})
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/ads/a.webp", nil))
+	if w.Code != http.StatusNotFound {
+		t.Errorf("asset must 404 once the ad is turned off, got %d", w.Code)
 	}
 }

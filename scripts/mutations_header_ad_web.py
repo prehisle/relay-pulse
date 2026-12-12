@@ -15,7 +15,7 @@ MUTATIONS = [
     ("不安全字符漏掉格式字符", F, r"\p{Cc}\p{Cf}\p{Z}", r"\p{Cc}\p{Z}", T),
     ("不安全字符漏掉反斜杠", F, r"\s\\]/u", r"\s]/u", T),
     ("链接校验整体失效", F, "if (!isSafeLink(ad.link_url) || ", "if (", T),
-    ("图片放行协议相对地址", F, "url.startsWith('/') && !url.startsWith('//')", "url.startsWith('/')", T),
+    ("站内图片不再限定 /ads/（协议相对 //host 也会放行）", F, "return url.startsWith('/ads/') || ", "return url.startsWith('/') || ", T),
     ("图片非站内时一律放行", F, "|| isSafeLink(url);\n}", "|| true;\n}", T),
     ("图片加载失败不再隐藏", F, "onError={() => setFailedSrc(ad.image_url)}", "onError={() => undefined}", T),
     ("去掉 sponsored 标注", F, 'rel="sponsored noopener noreferrer"', 'rel="noopener noreferrer"', T),

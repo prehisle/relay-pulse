@@ -150,8 +150,9 @@ type HeaderAdConfig struct {
 	// 是否启用（默认 false）
 	Enabled bool `yaml:"enabled" json:"enabled"`
 
-	// 广告图地址：推荐站内路径（以单个 "/" 开头，如 /ads/yizu.png，文件放 frontend/public/ads/），
-	// 也接受 https 绝对地址（不推荐：会把访客 IP/来源页暴露给第三方，且对方可不经审核换图）
+	// 广告图地址：推荐站内素材 "/ads/<文件名>"，文件放在配置目录的 ads/ 子目录（与 config.yaml 同级，
+	// 生产即 /opt/relaypulse_pg/config/ads/），换图只需上传文件 + 改这一行，热更新生效、不用发版。
+	// 也接受 https 绝对地址（不推荐：会把访客 IP/来源页暴露给第三方，且对方可不经审核换图）。
 	ImageURL string `yaml:"image_url" json:"image_url"`
 
 	// 点击跳转地址（仅允许 https）
@@ -162,6 +163,9 @@ type HeaderAdConfig struct {
 
 	// 到期日（YYYY-MM-DD，CST 口径：当天仍显示，次日 00:00 起不再下发；为空表示不设到期）
 	ExpiresAt string `yaml:"expires_at" json:"expires_at"`
+
+	// 运行时字段：站内素材解析后的绝对路径（加载配置时由 resolveAsset 填写；https 素材为空）
+	AssetPath string `yaml:"-" json:"-"`
 }
 
 // ActiveAt 返回该广告位在 nowUTC 时是否应展示（已启用且未过期）。
