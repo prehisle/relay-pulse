@@ -45,6 +45,7 @@
     "tagline": "Real-time availability matrix for API relay services",
     "contactBtn": "Contact Us",
     "contactBtnShort": "Contact",
+    "adLabel": "Ad",
     "stats": {
       "healthy": "Operational",
       "issues": "Issues detected"

@@ -10,6 +10,8 @@ import { shareCurrentPage } from '../utils/share';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { CommunityMenu } from './CommunityMenu';
 import { RefreshButton } from './RefreshButton';
+import { HeaderAd } from './HeaderAd';
+import type { HeaderAd as HeaderAdData } from '../types';
 
 interface HeaderProps {
   stats: {
@@ -25,9 +27,11 @@ interface HeaderProps {
   autoRefresh?: boolean;
   onToggleAutoRefresh?: () => void;
   activeFiltersCount?: number;
+  // 页头广告位（meta.header_ad）；仅宽屏桌面端显示，缺失即不渲染
+  headerAd?: HeaderAdData | null;
 }
 
-export function Header({ stats, onFilterClick, onRefresh, loading, refreshCooldown, autoRefresh = true, onToggleAutoRefresh, activeFiltersCount = 0 }: HeaderProps) {
+export function Header({ stats, onFilterClick, onRefresh, loading, refreshCooldown, autoRefresh = true, onToggleAutoRefresh, activeFiltersCount = 0, headerAd = null }: HeaderProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -103,7 +107,8 @@ export function Header({ stats, onFilterClick, onRefresh, loading, refreshCooldo
     <header className="flex flex-col gap-1 lg:gap-1.5 mb-2 border-b border-default/50 pb-1.5">
       {/* 第一行：Logo + 标题 + 操作按钮（桌面端右侧完整显示） */}
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
+        {/* 有广告位时，宽屏下 Logo 块不再占满剩余空间，让广告在 Logo 与按钮组之间居中 */}
+        <div className={`min-w-0 flex-1 ${headerAd ? 'xl:flex-none' : ''}`}>
           <div className="flex items-center gap-2 lg:gap-3">
             <div className="p-1.5 lg:p-2 bg-accent/10 rounded-lg border border-accent/20 flex-shrink-0 animate-heartbeat">
               <Activity className="w-5 h-5 lg:w-6 lg:h-6 text-accent" />
@@ -123,6 +128,14 @@ export function Header({ stats, onFilterClick, onRefresh, loading, refreshCooldo
             {t('header.tagline')}
           </p>
         </div>
+
+        {/* 页头广告位：≥1280px 才显示（实测中文 1280 时中间约 540px 空位，1024 时不足 200px）；
+            空间不够时图片等比缩小，不挤压按钮组；空位不足 300px（如俄语长副标题）则整块隐藏，免得缩成一条细线 */}
+        {headerAd && (
+          <div className="@container hidden xl:flex flex-1 min-w-0 justify-center self-center px-2">
+            <HeaderAd ad={headerAd} className="hidden @min-[300px]:block" />
+          </div>
+        )}
 
         {/* 移动端：右上角操作区（语言 + 主题 + 统计卡片） */}
         <div className="flex items-center gap-1 lg:hidden flex-shrink-0">

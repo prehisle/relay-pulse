@@ -183,6 +183,9 @@ type AppConfig struct {
 	// 用于在页面初始加载时置顶符合条件的赞助商监测项
 	SponsorPin SponsorPinConfig `yaml:"sponsor_pin" json:"sponsor_pin"`
 
+	// 页头广告位配置（默认关闭）
+	HeaderAd HeaderAdConfig `yaml:"header_ad" json:"header_ad"`
+
 	// 服务商自助收录配置
 	Onboarding OnboardingConfig `yaml:"onboarding" json:"onboarding"`
 

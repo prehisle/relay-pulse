@@ -78,6 +78,9 @@ func (l *Loader) Load(filename string) (*AppConfig, error) {
 		return nil, fmt.Errorf("配置规范化失败: %w", err)
 	}
 
+	// 页头广告位站内素材：核对 <configDir>/ads/ 下的文件（缺失/非法只关广告，不让加载失败）
+	cfg.HeaderAd.resolveAsset(configDir)
+
 	// 加载「已公开泄露 API Key」拒绝名单。名单是运行时配置的一部分，读取或内容错误一律
 	// fail-closed 让整次加载失败：启动期拒绝启动、热更新期由 loadOrRollback 保留上一份
 	// 完整配置（含上一份名单）。放在 normalize 之后，保证读到的是最终生效的 change_requests 段。

@@ -195,7 +195,8 @@ func NewServer(store storage.Storage, cfg *config.AppConfig, port string, autoMo
 	})
 
 	// Gzip 压缩中间件
-	router.Use(gzip.Gzip(gzip.DefaultCompression))
+	// 广告素材是已压缩的位图，且由 http.ServeContent 处理 Range/条件请求，不再套 gzip
+	router.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{"/ads/"})))
 
 	// 安全头中间件
 	router.Use(func(c *gin.Context) {
@@ -276,6 +277,10 @@ func NewServer(store storage.Storage, cfg *config.AppConfig, port string, autoMo
 	router.POST("/api/admin/monitors/:key/toggle", handler.AdminToggleMonitor)
 	router.POST("/api/admin/monitors/:key/probe", handler.AdminProbeMonitor)
 	router.GET("/api/admin/monitors/:key/logs", handler.AdminGetMonitorLogs)
+
+	// 页头广告位素材（配置目录 ads/ 下当前投放的那一个文件）
+	router.GET("/ads/:name", handler.GetHeaderAdAsset)
+	router.HEAD("/ads/:name", handler.GetHeaderAdAsset)
 
 	// SEO 路由
 	router.GET("/sitemap.xml", handler.GetSitemap)
@@ -398,6 +403,14 @@ func setupStaticFiles(router *gin.Engine, handler *Handler) {
 	// SPA 路由回退 - 所有未匹配的路由返回 index.html
 	router.NoRoute(func(c *gin.Context) {
 		path := c.Request.URL.Path
+
+		// /ads/ 下的多级路径（单级由 GetHeaderAdAsset 处理）直接 404，且先于嵌入文件查找：
+		// 既不回退成 200 的 index.html（CDN 会把 HTML 当图片缓存），也不让 dist 里碰巧同名的文件绕过
+		// 「只提供当前投放素材」的约定
+		if strings.HasPrefix(path, "/ads/") {
+			c.Status(http.StatusNotFound)
+			return
+		}
 
 		// API 路径返回 404
 		if strings.HasPrefix(path, "/api/") {

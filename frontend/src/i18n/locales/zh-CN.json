@@ -45,6 +45,7 @@
     "tagline": "实时监测API中转服务可用性矩阵",
     "contactBtn": "联系我们",
     "contactBtnShort": "联系",
+    "adLabel": "广告",
     "stats": {
       "healthy": "正常运行",
       "issues": "异常告警"
