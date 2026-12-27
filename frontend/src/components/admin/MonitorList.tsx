@@ -1,15 +1,20 @@
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import type { LatestProbeSnapshot, MonitorSummary } from '../../types/monitor';
+import type { MonitorSummary } from '../../types/monitor';
 
 interface MonitorListProps {
   monitors: MonitorSummary[];
   total: number;
   isLoading: boolean;
+  loadFailed: boolean;
   boardFilter: string;
   setBoardFilter: (v: string) => void;
   statusFilter: string;
   setStatusFilter: (v: string) => void;
+  healthFilter: string;
+  setHealthFilter: (v: string) => void;
+  expiryFilter: string;
+  setExpiryFilter: (v: string) => void;
   searchQuery: string;
   setSearchQuery: (v: string) => void;
   onSelect: (key: string) => void;
@@ -17,9 +22,11 @@ interface MonitorListProps {
 }
 
 export function MonitorList({
-  monitors, total, isLoading,
+  monitors, total, isLoading, loadFailed,
   boardFilter, setBoardFilter,
   statusFilter, setStatusFilter,
+  healthFilter, setHealthFilter,
+  expiryFilter, setExpiryFilter,
   searchQuery, setSearchQuery,
   onSelect, onRefresh,
 }: MonitorListProps) {
@@ -59,6 +66,25 @@ export function MonitorList({
           <option value="hidden">{t('admin.monitors.statusHidden')}</option>
         </select>
 
+        <select
+          value={healthFilter}
+          onChange={(e) => setHealthFilter(e.target.value)}
+          className="px-3 py-2 rounded-lg bg-elevated border border-default text-primary text-sm"
+        >
+          <option value="">{t('admin.monitors.allHealth')}</option>
+          <option value="abnormal">{t('admin.monitors.healthAbnormal')}</option>
+        </select>
+
+        <select
+          value={expiryFilter}
+          onChange={(e) => setExpiryFilter(e.target.value)}
+          className="px-3 py-2 rounded-lg bg-elevated border border-default text-primary text-sm"
+        >
+          <option value="">{t('admin.monitors.allExpiry')}</option>
+          <option value="expired">{t('admin.monitors.expiryExpired')}</option>
+          <option value="expiring">{t('admin.monitors.expiryExpiring')}</option>
+        </select>
+
         <button
           onClick={onRefresh}
           className="px-3 py-2 rounded-lg border border-default text-secondary hover:text-primary text-sm transition"
@@ -68,14 +94,16 @@ export function MonitorList({
       </div>
 
       {/* 统计 */}
-      <div className="text-sm text-muted">
-        {t('admin.monitors.total', { count: total })}
-      </div>
+      {!loadFailed && (
+        <div className="text-sm text-muted">
+          {t('admin.monitors.total', { count: total })}
+        </div>
+      )}
 
       {/* 表格 */}
       {isLoading ? (
         <div className="text-center py-8 text-muted">{t('admin.table.loading')}</div>
-      ) : monitors.length === 0 ? (
+      ) : loadFailed ? null : monitors.length === 0 ? (
         <div className="text-center py-8 text-muted">{t('admin.table.empty')}</div>
       ) : (
         <div className="overflow-x-auto">
@@ -91,6 +119,7 @@ export function MonitorList({
                 <th className="py-2 px-3">{t('admin.monitors.colLatestTime')}</th>
                 <th className="py-2 px-3">{t('admin.monitors.colBoard')}</th>
                 <th className="py-2 px-3">{t('admin.monitors.colStatus')}</th>
+                <th className="py-2 px-3">{t('admin.monitors.colExpires')}</th>
                 <th className="py-2 px-3">{t('admin.monitors.colSource')}</th>
               </tr>
             </thead>
@@ -106,7 +135,7 @@ export function MonitorList({
                   <td className="py-2.5 px-3 text-secondary">{m.channel_name || m.channel}</td>
                   <td className="py-2.5 px-3 text-muted">{m.model_count}</td>
                   <td className="py-2.5 px-3 text-center">
-                    <LatestStatusDot probe={m.latest_probe} />
+                    <LatestStatusDot monitor={m} />
                   </td>
                   <td className="py-2.5 px-3 text-right text-secondary">
                     {m.latest_probe && m.latest_probe.latency > 0
@@ -119,10 +148,13 @@ export function MonitorList({
                       : '-'}
                   </td>
                   <td className="py-2.5 px-3">
-                    <BoardBadge board={m.board} />
+                    <BoardBadge monitor={m} />
                   </td>
                   <td className="py-2.5 px-3">
                     <StatusBadge disabled={m.disabled} hidden={m.hidden} />
+                  </td>
+                  <td className="py-2.5 px-3">
+                    <SponsorCell monitor={m} />
                   </td>
                   <td className="py-2.5 px-3 text-muted text-xs">{m.source}</td>
                 </tr>
@@ -135,7 +167,8 @@ export function MonitorList({
   );
 }
 
-function BoardBadge({ board }: { board: string }) {
+/** 显示实际生效的板位；被系统移动过的额外标「自动」，悬停给出配置值和原因。 */
+function BoardBadge({ monitor }: { monitor: MonitorSummary }) {
   const { t } = useTranslation();
   const colors: Record<string, string> = {
     hot: 'bg-success/20 text-success',
@@ -148,16 +181,59 @@ function BoardBadge({ board }: { board: string }) {
     cold: t('admin.monitors.boardCold'),
   };
   // 空 board 字段视为 hot（与服务端默认语义一致），保证颜色与文字始终匹配
-  const effectiveBoard = board || 'hot';
+  const configBoard = (monitor.board?.trim() || 'hot').toLowerCase();
+  const autoMoved = !!monitor.runtime?.auto_moved;
+  const effectiveBoard = (autoMoved && monitor.runtime?.board) || configBoard;
+  const title = [
+    autoMoved ? t('admin.monitors.configuredBoard', { board: labels[configBoard] || configBoard }) : '',
+    effectiveBoard === 'cold' ? monitor.runtime?.cold_reason : '',
+  ].filter(Boolean).join('\n') || undefined;
   return (
-    <span className={`px-2 py-0.5 rounded text-xs font-medium ${colors[effectiveBoard] || colors.hot}`}>
-      {labels[effectiveBoard] || labels.hot}
+    <span
+      title={title}
+      className={`px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${colors[effectiveBoard] || colors.hot}`}
+    >
+      {autoMoved
+        ? t('admin.monitors.autoBoard', { board: labels[effectiveBoard] || effectiveBoard })
+        : labels[effectiveBoard] || labels.hot}
     </span>
   );
 }
 
-function LatestStatusDot({ probe }: { probe?: LatestProbeSnapshot }) {
+/** 实际赞助等级 + 到期日；等级因到期被降低时标明。 */
+function SponsorCell({ monitor }: { monitor: MonitorSummary }) {
   const { t } = useTranslation();
+  const level = monitor.runtime ? monitor.runtime.sponsor_level : monitor.sponsor_level;
+  if (!level && !monitor.expires_at) return <span className="text-muted text-xs">-</span>;
+  const levelName = t(`admin.monitors.sponsorLevels.${level || 'none'}`, { defaultValue: level });
+  const color =
+    monitor.expiry_state === 'expired' ? 'text-danger' :
+    monitor.expiry_state === 'expiring' ? 'text-warning' :
+    'text-muted';
+  return (
+    <span className="text-xs whitespace-nowrap">
+      <span className="block text-secondary">
+        {monitor.runtime?.sponsor_demoted
+          ? t('admin.monitors.sponsorDemoted', { level: levelName })
+          : levelName}
+      </span>
+      {monitor.expires_at && <span className={`block ${color}`}>{monitor.expires_at}</span>}
+    </span>
+  );
+}
+
+/** 取仍在探测的模型里最差的一条；都没有现状时用灰点，不拿停探前的旧红当异常。 */
+function LatestStatusDot({ monitor }: { monitor: MonitorSummary }) {
+  const { t } = useTranslation();
+  const probe = monitor.worst_probe;
+  if (!probe && monitor.latest_probe) {
+    return (
+      <span
+        className="inline-block w-2.5 h-2.5 rounded-full border border-current text-muted"
+        title={t('admin.monitors.notProbing')}
+      />
+    );
+  }
   if (!probe) {
     return <span className="text-muted text-xs" title={t('admin.monitors.latestProbe.none')}>-</span>;
   }
@@ -171,7 +247,11 @@ function LatestStatusDot({ probe }: { probe?: LatestProbeSnapshot }) {
     probe.sub_status,
     probe.http_code ? `HTTP ${probe.http_code}` : '',
   ].filter(Boolean);
-  const title = detailParts.length > 0 ? detailParts.join(' · ') : undefined;
+  const failing = monitor.failing_models ?? [];
+  const title = [
+    failing.length > 0 ? t('admin.monitors.failingModels', { models: failing.join(', ') }) : '',
+    detailParts.join(' · '),
+  ].filter(Boolean).join('\n') || undefined;
   return <span className={`inline-block w-2.5 h-2.5 rounded-full ${color}`} title={title} />;
 }
 

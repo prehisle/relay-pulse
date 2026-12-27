@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import type { AdminSubmission, SubmissionStatus } from '../../types/onboarding';
+import { SUBMISSIONS_PAGE_SIZE } from '../../hooks/useAdmin';
+import { Pagination } from './Pagination';
 
 const STATUS_FILTERS = ['all', 'pending', 'approved', 'rejected', 'published'] as const;
 type StatusFilter = (typeof STATUS_FILTERS)[number];
-
-const PAGE_SIZE = 20;
 
 interface SubmissionListProps {
   submissions: AdminSubmission[];
@@ -67,7 +67,6 @@ export const SubmissionList: React.FC<SubmissionListProps> = ({
   isLoading,
 }) => {
   const { t } = useTranslation();
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
     <div className="space-y-4">
@@ -173,37 +172,13 @@ export const SubmissionList: React.FC<SubmissionListProps> = ({
           </table>
         </div>
 
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-default">
-            <span className="text-xs text-muted">
-              {t('admin.pagination.total', { count: total })}
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setPage(Math.max(1, page - 1))}
-                disabled={page <= 1}
-                className="px-2.5 py-1 text-xs rounded border border-default text-secondary
-                           hover:bg-elevated transition-colors
-                           disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {t('admin.pagination.prev')}
-              </button>
-              <span className="px-3 py-1 text-xs text-muted">
-                {page} / {totalPages}
-              </span>
-              <button
-                onClick={() => setPage(Math.min(totalPages, page + 1))}
-                disabled={page >= totalPages}
-                className="px-2.5 py-1 text-xs rounded border border-default text-secondary
-                           hover:bg-elevated transition-colors
-                           disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {t('admin.pagination.next')}
-              </button>
-            </div>
-          </div>
-        )}
+        <Pagination
+          total={total}
+          page={page}
+          pageSize={SUBMISSIONS_PAGE_SIZE}
+          setPage={setPage}
+          className="px-4 py-3 border-t border-default"
+        />
       </div>
     </div>
   );

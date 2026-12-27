@@ -13,6 +13,8 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import type { AdminChangeRequest, ChangeRequestStatus } from '../../types/change';
+import { CHANGES_PAGE_SIZE } from '../../hooks/useChangeAdmin';
+import { Pagination } from './Pagination';
 import { fieldShapeClass } from './fieldStyles';
 import { FormField, ReadOnlyField } from './FormControls';
 
@@ -86,6 +88,14 @@ function AdminNoteEditor({ cr, onUpdate }: AdminNoteEditorProps) {
 
 interface ChangeRequestListProps {
   changes: AdminChangeRequest[];
+  total: number;
+  page: number;
+  setPage: (page: number) => void;
+  /** 当前展开的请求；由页面持有，用于写进网址 */
+  expandedId: string | null;
+  setExpandedId: (id: string | null) => void;
+  /** 网址指定、但不在当前列表里的请求 */
+  missingId?: string;
   isLoading: boolean;
   statusFilter: ChangeRequestStatus | 'all';
   setStatusFilter: (f: ChangeRequestStatus | 'all') => void;
@@ -103,6 +113,12 @@ const STATUS_FILTERS: (ChangeRequestStatus | 'all')[] = ['all', 'pending', 'appr
 
 export function ChangeRequestList({
   changes,
+  total,
+  page,
+  setPage,
+  expandedId,
+  setExpandedId,
+  missingId,
   isLoading,
   statusFilter,
   setStatusFilter,
@@ -116,8 +132,8 @@ export function ChangeRequestList({
   featureDisabled,
 }: ChangeRequestListProps) {
   const { t } = useTranslation();
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [rejectNote, setRejectNote] = useState('');
+  // 驳回说明跟着具体请求走，展开另一条时不带过去
+  const [rejectDraft, setRejectDraft] = useState({ id: '', text: '' });
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // 字段键 → 本地化标签；未收录的键回退原始键名，避免漏译时出现空白
@@ -174,6 +190,12 @@ export function ChangeRequestList({
         <div className="flex items-center gap-2 p-3 rounded-lg bg-danger/10 text-danger text-sm">
           <AlertCircle size={16} />
           <span>{error}</span>
+        </div>
+      )}
+
+      {missingId && (
+        <div className="p-3 rounded-lg bg-warning/10 text-warning text-sm">
+          {t('admin.changes.linkedMissing', { id: missingId.slice(0, 8) })}
         </div>
       )}
 
@@ -327,13 +349,13 @@ export function ChangeRequestList({
                             <div className="flex items-center gap-1">
                               <input
                                 type="text"
-                                value={rejectNote}
-                                onChange={e => setRejectNote(e.target.value)}
+                                value={rejectDraft.id === cr.public_id ? rejectDraft.text : ''}
+                                onChange={e => setRejectDraft({ id: cr.public_id, text: e.target.value })}
                                 placeholder={t('admin.changes.rejectNotePlaceholder')}
                                 className={`${fieldShapeClass({ dense: true, xs: true })} w-48`}
                               />
                               <button
-                                onClick={() => { onReject(cr.public_id, rejectNote); setRejectNote(''); }}
+                                onClick={() => { onReject(cr.public_id, rejectDraft.id === cr.public_id ? rejectDraft.text : ''); setRejectDraft({ id: '', text: '' }); }}
                                 disabled={!!pendingActions?.[cr.public_id]}
                                 className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-lg bg-danger/10 text-danger hover:bg-danger/20 transition disabled:opacity-50 disabled:cursor-not-allowed"
                               >
@@ -393,6 +415,10 @@ export function ChangeRequestList({
             );
           })}
         </div>
+      )}
+
+      {!isLoading && (
+        <Pagination total={total} page={page} pageSize={CHANGES_PAGE_SIZE} setPage={setPage} />
       )}
     </div>
   );

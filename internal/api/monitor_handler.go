@@ -133,7 +133,12 @@ func (h *Handler) AdminListMonitors(c *gin.Context) {
 	// 过滤
 	board := strings.TrimSpace(c.Query("board"))
 	status := strings.TrimSpace(c.Query("status"))
+	effectiveBoard := strings.TrimSpace(c.Query("effective_board"))
+	expiry := strings.TrimSpace(c.Query("expiry"))
+	health := strings.TrimSpace(c.Query("health"))
 	queryTokens := monitorQueryTokens(c.Query("q"))
+	view := h.newAdminRuntimeView()
+	now := time.Now()
 	var resolvedModels map[string][]string
 	if len(queryTokens) > 0 {
 		resolvedModels = h.resolvedModelNamesByPSC()
@@ -143,11 +148,20 @@ func (h *Handler) AdminListMonitors(c *gin.Context) {
 	for _, s := range summaries {
 		// 空 board 字段在前端语义上视为 hot（默认板），过滤时同样归一化，
 		// 否则 ?board=hot 会漏掉历史上未填写 board 的通道。
-		effectiveBoard := s.Board
-		if effectiveBoard == "" {
-			effectiveBoard = "hot"
+		// board 按配置值筛（外部调用方依赖），effective_board 按实际生效的板位筛。
+		configBoard := s.Board
+		if configBoard == "" {
+			configBoard = "hot"
 		}
-		if board != "" && effectiveBoard != board {
+		if board != "" && configBoard != board {
+			continue
+		}
+		s.Runtime = view.state(s.Provider, s.Service, s.Channel)
+		s.ExpiryState = expiryState(s.ExpiresAt, now)
+		if effectiveBoard != "" && s.Runtime.EffectiveBoard(normalizeBoard(s.Board)) != effectiveBoard {
+			continue
+		}
+		if expiry != "" && s.ExpiryState != expiry {
 			continue
 		}
 		if status == "disabled" && !s.Disabled {
@@ -172,7 +186,23 @@ func (h *Handler) AdminListMonitors(c *gin.Context) {
 	// 注入最近探测快照（列表页活化）：从 runtime config 取每个父 PSC 下所有 model，
 	// 一次 GetLatestBatch 批量拿最新记录，每个 summary 挑 timestamp 最大的填到 LatestProbe。
 	// 注入失败不影响主响应：只 warn 后退化为不带 latest_probe 的列表。
-	h.injectLatestProbe(filtered)
+	probeErr := h.injectLatestProbe(filtered, view)
+
+	// 有异常：仍在探测的模型里至少一个最新记录为红。依赖上面注入的探测快照，故放在最后筛。
+	if health == "abnormal" {
+		// 查不到探测记录时不能当成「没有异常」返回空列表
+		if probeErr != nil {
+			apiError(c, http.StatusInternalServerError, ErrCodeInternalError, "读取探测记录失败，无法筛选异常通道")
+			return
+		}
+		abnormal := filtered[:0]
+		for _, s := range filtered {
+			if len(s.FailingModels) > 0 {
+				abnormal = append(abnormal, s)
+			}
+		}
+		filtered = abnormal
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"monitors": filtered,
@@ -294,23 +324,19 @@ func monitorMatchesQuery(fields []string, tokens []monitorSearchToken) bool {
 	return true
 }
 
-// injectLatestProbe 给一批 summary 填充 LatestProbe 字段。
+// injectLatestProbe 给一批 summary 填充 LatestProbe / WorstProbe / FailingModels。
 //
 // 实现：
 //  1. 从 h.config.Monitors（已 resolveTemplates + parent_inheritance，model_id 字段已回填）
 //     收集每个父 PSC 对应的所有 (model_id key, summaryIndex) 关联
 //  2. 用 storage.GetLatestBatchByModelID 一次按 model_id 批量查询
-//  3. 对每个 summary，选 timestamp 最大的记录填充 LatestProbe
+//  3. 对每个 summary，选 timestamp 最大的记录填充 LatestProbe（含已停探的行）；
+//     只在仍参与探测的行里选最差的填 WorstProbe，并收集为红的模型
 //
 // 按 model_id 稳定键查询，改展示名不断历史；列表活化与状态展示读路径口径一致。
-func (h *Handler) injectLatestProbe(summaries []config.MonitorSummary) {
+func (h *Handler) injectLatestProbe(summaries []config.MonitorSummary, view adminRuntimeView) error {
 	if len(summaries) == 0 || h.storage == nil {
-		return
-	}
-
-	appCfg := h.snapshotAppConfig()
-	if appCfg == nil {
-		return
+		return nil
 	}
 
 	// PSC → summary index 反向索引（一个 PSC 可能对应多个 model）
@@ -320,43 +346,41 @@ func (h *Handler) injectLatestProbe(summaries []config.MonitorSummary) {
 		pscToSummaryIdx[pscKey{s.Provider, s.Service, s.Channel}] = i
 	}
 
-	// 收集所有 model_id 查询键；同时记录每个 key 归属哪个 summary
+	// 收集所有 model_id 查询键，按运行时配置的行顺序；同时记录每行归属哪个 summary
+	type probeRow struct {
+		key        storage.ProbeHistoryKey
+		summaryIdx int
+		monitorIdx int
+	}
+	rows := make([]probeRow, 0, len(summaries))
 	keys := make([]storage.ProbeHistoryKey, 0, len(summaries))
-	keyToSummaryIdx := make(map[storage.ProbeHistoryKey]int, len(summaries))
-	for _, m := range appCfg.Monitors {
+	for i, m := range view.monitors {
 		idx, ok := pscToSummaryIdx[pscKey{m.Provider, m.Service, m.Channel}]
 		if !ok {
 			continue
 		}
 		k := probeHistoryKey(m)
 		keys = append(keys, k)
-		keyToSummaryIdx[k] = idx
+		rows = append(rows, probeRow{key: k, summaryIdx: idx, monitorIdx: i})
 	}
 	if len(keys) == 0 {
-		return
+		return nil
 	}
 
 	records, err := h.storage.GetLatestBatchByModelID(keys)
 	if err != nil {
 		logger.Warn("admin", "批量查询最新探测记录失败，列表退化为不带 latest_probe",
 			"key_count", len(keys), "error", err)
-		return
+		return err
 	}
 
-	// 对每个 summary 挑 timestamp 最大的 record 填充
-	for k, rec := range records {
+	for _, row := range rows {
+		rec := records[row.key]
 		if rec == nil {
 			continue
 		}
-		idx, ok := keyToSummaryIdx[k]
-		if !ok {
-			continue
-		}
-		summary := &summaries[idx]
-		if summary.LatestProbe != nil && summary.LatestProbe.Timestamp >= rec.Timestamp {
-			continue
-		}
-		summary.LatestProbe = &config.LatestProbeSnapshot{
+		summary := &summaries[row.summaryIdx]
+		snapshot := &config.LatestProbeSnapshot{
 			Status:    rec.Status,
 			SubStatus: string(rec.SubStatus),
 			HTTPCode:  rec.HttpCode,
@@ -364,7 +388,25 @@ func (h *Handler) injectLatestProbe(summaries []config.MonitorSummary) {
 			Timestamp: rec.Timestamp,
 			Model:     rec.Model,
 		}
+		if summary.LatestProbe == nil || rec.Timestamp > summary.LatestProbe.Timestamp {
+			summary.LatestProbe = snapshot
+		}
+
+		if !view.probing(row.monitorIdx) {
+			continue
+		}
+		if summary.WorstProbe == nil || probeSeverity(rec.Status) > probeSeverity(summary.WorstProbe.Status) {
+			summary.WorstProbe = snapshot
+		}
+		if rec.Status == 0 {
+			name := view.monitors[row.monitorIdx].Model
+			if name == "" {
+				name = view.monitors[row.monitorIdx].ModelID
+			}
+			summary.FailingModels = append(summary.FailingModels, name)
+		}
 	}
+	return nil
 }
 
 // AdminGetMonitor 获取指定监测项详情
@@ -392,9 +434,16 @@ func (h *Handler) AdminGetMonitor(c *gin.Context) {
 		return
 	}
 
+	// runtime 与 monitor 并列而不混入：monitor 是要原样 PUT 回来的配置，不能带上运行时值。
+	var runtime *config.MonitorRuntimeState
+	root := findRawRoot(file.Monitors)
+	if root != nil {
+		runtime = h.newAdminRuntimeView().state(root.Provider, root.Service, root.Channel)
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"monitor":       file,
-		"probe_targets": h.buildProbeTargets(findRawRoot(file.Monitors), file.Monitors),
+		"runtime":       runtime,
+		"probe_targets": h.buildProbeTargets(root, file.Monitors),
 	})
 }
 

@@ -39,8 +39,17 @@
     <!-- Google Analytics -->
     <script>
       window.GA_MEASUREMENT_ID = '%VITE_GA_MEASUREMENT_ID%';
-      // 只有当 VITE_GA_MEASUREMENT_ID 被设置为真实 ID 时才加载
-      if (window.GA_MEASUREMENT_ID && window.GA_MEASUREMENT_ID.startsWith('G-')) {
+      // 只有当 VITE_GA_MEASUREMENT_ID 被设置为真实 ID 时才加载。
+      // 管理后台不加载：它的网址带搜索词和申请编号，GA 会随 page_location 一起上报。
+      // 路由匹配不分大小写、会解码并忽略多余斜杠，这里按同样的宽松度判断。
+      var isAdminPage = (function() {
+        try {
+          return /(^|\/)admin\/*$/i.test(decodeURIComponent(window.location.pathname));
+        } catch (e) {
+          return true; // 解不开的地址宁可不上报
+        }
+      })();
+      if (!isAdminPage && window.GA_MEASUREMENT_ID && window.GA_MEASUREMENT_ID.startsWith('G-')) {
         (function() {
           var script = document.createElement('script');
           script.async = true;

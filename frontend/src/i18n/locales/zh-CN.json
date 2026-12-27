@@ -666,7 +666,8 @@
     "tabs": {
       "submissions": "申请管理",
       "monitors": "通道管理",
-      "changes": "变更请求"
+      "changes": "变更请求",
+      "pendingCount": "{{count}} 条待处理"
     },
     "submissions": {
       "searchPlaceholder": "按申请编号搜索（前 8 位或完整 UUID）"
@@ -752,11 +753,26 @@
       "colService": "服务",
       "colChannel": "通道",
       "colModels": "模型数",
-      "colLatestStatus": "最近",
+      "colLatestStatus": "最差",
       "colLatestLatency": "延迟",
       "colLatestTime": "时间",
       "colBoard": "板块",
       "colStatus": "状态",
+      "notProbing": "正在探测的模型暂无结果",
+      "allHealth": "全部健康度",
+      "healthAbnormal": "探测失败",
+      "allExpiry": "全部到期日",
+      "expiryExpired": "已到期",
+      "expiryExpiring": "14 天内到期",
+      "colExpires": "赞助 / 到期",
+      "configuredBoard": "配置为{{board}}",
+      "autoBoard": "自动{{board}}",
+      "sponsorDemoted": "{{level}}（到期降级）",
+      "failingModels": "探测失败的模型：{{models}}",
+      "autoMovedNotice": "此通道当前实际在「{{actual}}」，由系统自动移动；配置仍是「{{configured}}」。",
+      "autoColdRestoreHint": "要移回：编辑并勾选「豁免自动冷板」后保存。",
+      "autoMoveRestoreHint": "满足恢复条件后系统会自动移回；要固定在配置的板块，编辑并勾选「豁免自动移板」。",
+      "sponsorDemotedNotice": "赞助等级已因到期降为「{{actual}}」；配置是「{{configured}}」，到期日 {{date}}。续期后请更新到期日期；已在自动冷板的通道，移出冷板后才恢复等级。",
       "colSource": "来源",
       "latestProbe": {
         "none": "无探测记录",
@@ -867,6 +883,7 @@
       "adminNotePlaceholder": "输入审核备注...",
       "rejectNotePlaceholder": "输入驳回原因...",
       "confirmReject": "确认驳回",
+      "linkedMissing": "网址指定的请求 {{id}} 不在当前列表，可能在其他页、其他状态，或已删除。",
       "antiCheatNA": "禁止监测作弊条款：不适用（未改监测相关字段）",
       "antiCheatConfirmed": "禁止监测作弊条款：已确认",
       "antiCheatMissing": "禁止监测作弊条款：未确认"

@@ -1898,3 +1898,27 @@ func TestService_Submit_RejectsBadBaseShapeAndShortNewKey(t *testing.T) {
 		}
 	})
 }
+
+// 批准/驳回时没写备注，不能把先前「保存备注」存下的内容清掉。
+func TestService_ReviewKeepsSavedNoteWhenBlank(t *testing.T) {
+	for name, review := range map[string]func(*Service, context.Context, string, string) error{
+		"approve": (*Service).AdminApprove,
+		"reject":  (*Service).AdminReject,
+	} {
+		for _, blank := range []string{"", "  \n"} {
+			svc, store := newTestService(t)
+			ctx := context.Background()
+			cr := makeRequest("pub-note-" + name)
+			cr.AdminNote = "已和站长核实"
+			if err := store.Save(ctx, cr); err != nil {
+				t.Fatalf("Save: %v", err)
+			}
+			if err := review(svc, ctx, cr.PublicID, blank); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if got, _ := store.GetByPublicID(ctx, cr.PublicID); got.AdminNote != "已和站长核实" {
+				t.Errorf("%s(%q): AdminNote = %q", name, blank, got.AdminNote)
+			}
+		}
+	}
+}

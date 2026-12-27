@@ -168,11 +168,11 @@ func (s *PgxStore) List(ctx context.Context, status string, limit, offset int) (
 
 	if status != "" && status != "all" {
 		countQuery = "SELECT COUNT(*) FROM change_requests WHERE status = $1"
-		listQuery = "SELECT " + pgxChangeAllColumns + " FROM change_requests WHERE status = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3"
+		listQuery = "SELECT " + pgxChangeAllColumns + " FROM change_requests WHERE status = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3"
 		args = []any{status}
 	} else {
 		countQuery = "SELECT COUNT(*) FROM change_requests"
-		listQuery = "SELECT " + pgxChangeAllColumns + " FROM change_requests ORDER BY created_at DESC LIMIT $1 OFFSET $2"
+		listQuery = "SELECT " + pgxChangeAllColumns + " FROM change_requests ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2"
 	}
 
 	var total int

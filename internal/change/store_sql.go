@@ -175,11 +175,11 @@ func (s *SQLStore) List(ctx context.Context, status string, limit, offset int) (
 
 	if status != "" && status != "all" {
 		countQuery = "SELECT COUNT(*) FROM change_requests WHERE status = ?"
-		listQuery = "SELECT " + changeAllColumns + " FROM change_requests WHERE status = ? ORDER BY created_at DESC LIMIT ? OFFSET ?"
+		listQuery = "SELECT " + changeAllColumns + " FROM change_requests WHERE status = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
 		args = []any{status}
 	} else {
 		countQuery = "SELECT COUNT(*) FROM change_requests"
-		listQuery = "SELECT " + changeAllColumns + " FROM change_requests ORDER BY created_at DESC LIMIT ? OFFSET ?"
+		listQuery = "SELECT " + changeAllColumns + " FROM change_requests ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
 	}
 
 	var total int

@@ -97,10 +97,45 @@ type MonitorSummary struct {
 	// nil 表示没有任何探测记录（新创建或刚归档的通道）。
 	LatestProbe *LatestProbeSnapshot `json:"latest_probe,omitempty"`
 
+	// SponsorLevel / ExpiresAt 是父行的配置值；ExpiryState 为 ""/"expiring"/"expired"（api 层注入）。
+	SponsorLevel string `json:"sponsor_level,omitempty"`
+	ExpiresAt    string `json:"expires_at,omitempty"`
+	ExpiryState  string `json:"expiry_state,omitempty"`
+
+	// Runtime 是当前实际生效的板位与赞助等级（api 层注入）。Board / SponsorLevel 是配置值，
+	// 自动移板与到期降级不写回文件，两者可能不同。nil 表示运行时还没加载到该通道。
+	Runtime *MonitorRuntimeState `json:"runtime,omitempty"`
+
+	// WorstProbe 是仍在探测的各模型最新记录里最差的一条（红 > 黄 > 绿），FailingModels 是其中为红的模型。
+	// 与 LatestProbe 的区别：后者只看时间最新，一个模型挂掉时可能仍显示绿。
+	WorstProbe    *LatestProbeSnapshot `json:"worst_probe,omitempty"`
+	FailingModels []string             `json:"failing_models,omitempty"`
+
 	// SearchFields 是管理后台列表搜索的匹配语料：标识与显示名、模板、base_url，
 	// 以及文件内所有层的 model / request_model（模板提供的模型名由 api 层从运行时配置补）。
 	// 只供服务端过滤，不下发。
 	SearchFields []string `json:"-"`
+}
+
+// MonitorRuntimeState 是通道在运行时实际生效的状态（已叠加自动移板与到期降级）。
+type MonitorRuntimeState struct {
+	Board        string `json:"board"`
+	ColdReason   string `json:"cold_reason,omitempty"`
+	BoardReason  string `json:"board_reason,omitempty"`
+	SponsorLevel string `json:"sponsor_level,omitempty"`
+
+	// AutoMoved / SponsorDemoted 表示板位 / 赞助等级是被系统改掉的（与已加载的配置值不同）。
+	// 由后端对同一份配置快照比较得出；前端拿它和刚保存的文件值自行比较，会把「热更新还没完成」误当成自动移板。
+	AutoMoved      bool `json:"auto_moved,omitempty"`
+	SponsorDemoted bool `json:"sponsor_demoted,omitempty"`
+}
+
+// EffectiveBoard 返回后台应展示的板位：被系统移动时取实际板位，否则取文件配置值（保存后立即可见）。
+func (r *MonitorRuntimeState) EffectiveBoard(configBoard string) string {
+	if r != nil && r.AutoMoved {
+		return r.Board
+	}
+	return configBoard
 }
 
 // LatestProbeSnapshot 列表页"列表活化"用的最新探测快照。
@@ -159,9 +194,13 @@ func (s *MonitorStore) List() ([]MonitorSummary, error) {
 			Board:       root.Board,
 			Category:    root.Category,
 			Template:    root.Template,
-			Source:      f.Metadata.Source,
-			Revision:    f.Metadata.Revision,
-			UpdatedAt:   f.Metadata.UpdatedAt,
+
+			SponsorLevel: string(root.SponsorLevel),
+			ExpiresAt:    root.ExpiresAt,
+
+			Source:    f.Metadata.Source,
+			Revision:  f.Metadata.Revision,
+			UpdatedAt: f.Metadata.UpdatedAt,
 
 			SearchFields: monitorSearchFields(f, root),
 		})

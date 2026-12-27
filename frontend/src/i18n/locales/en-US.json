@@ -666,7 +666,8 @@
     "tabs": {
       "submissions": "Submissions",
       "monitors": "Monitors",
-      "changes": "Changes"
+      "changes": "Changes",
+      "pendingCount": "{{count}} pending"
     },
     "submissions": {
       "searchPlaceholder": "Search by application ID (first 8 chars or full UUID)"
@@ -752,11 +753,26 @@
       "colService": "Service",
       "colChannel": "Channel",
       "colModels": "Models",
-      "colLatestStatus": "Latest",
+      "colLatestStatus": "Worst",
       "colLatestLatency": "Latency",
       "colLatestTime": "Time",
       "colBoard": "Board",
       "colStatus": "Status",
+      "notProbing": "No result yet from the models being probed",
+      "allHealth": "All Health",
+      "healthAbnormal": "Failing",
+      "allExpiry": "All Expiry",
+      "expiryExpired": "Expired",
+      "expiryExpiring": "Expires within 14 days",
+      "colExpires": "Sponsor / Expires",
+      "configuredBoard": "Configured: {{board}}",
+      "autoBoard": "{{board}} (auto)",
+      "sponsorDemoted": "{{level}} (expired)",
+      "failingModels": "Failing models: {{models}}",
+      "autoMovedNotice": "This channel is currently on the {{actual}} board, moved automatically. The configured board is still {{configured}}.",
+      "autoColdRestoreHint": "To move it back, edit the channel, turn on \"Exempt from auto-cold\" and save.",
+      "autoMoveRestoreHint": "The system moves it back once recovery conditions are met. To pin it to the configured board, edit the channel and turn on the auto-move exemption.",
+      "sponsorDemotedNotice": "The sponsor level was lowered to {{actual}} on expiry. Configured level: {{configured}}, expiry date: {{date}}. Update the expiry date after renewal. A channel in auto-cold gets its level back only after it leaves the cold board.",
       "colSource": "Source",
       "latestProbe": {
         "none": "No probe records",
@@ -867,6 +883,7 @@
       "adminNotePlaceholder": "Enter review note...",
       "rejectNotePlaceholder": "Enter rejection reason...",
       "confirmReject": "Confirm Reject",
+      "linkedMissing": "Request {{id}} from the link is not in this list. It may be on another page, have another status, or have been deleted.",
       "antiCheatNA": "Anti-cheat clause: N/A (no monitoring-related field changed)",
       "antiCheatConfirmed": "Anti-cheat clause: confirmed",
       "antiCheatMissing": "Anti-cheat clause: not confirmed"

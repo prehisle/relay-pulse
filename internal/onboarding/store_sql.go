@@ -257,7 +257,7 @@ func (s *SQLStore) List(ctx context.Context, status, search string, limit, offse
 
 	countQuery := "SELECT COUNT(*) FROM onboarding_submissions" + whereClause
 	listQuery := "SELECT " + allColumns + " FROM onboarding_submissions" + whereClause +
-		" ORDER BY created_at DESC LIMIT ? OFFSET ?"
+		" ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
 
 	var total int
 	if err := s.db.QueryRowContext(ctx, countQuery, filterArgs...).Scan(&total); err != nil {

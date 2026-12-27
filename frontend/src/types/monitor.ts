@@ -16,6 +16,18 @@ export interface LatestProbeSnapshot {
   model?: string;
 }
 
+/** 通道实际生效的状态：自动移板、到期降级只在运行时发生，不写回配置文件 */
+export interface MonitorRuntimeState {
+  board: string;
+  cold_reason?: string;
+  board_reason?: string;
+  sponsor_level?: string;
+  /** 板位被系统移动过（与已加载的配置值不同） */
+  auto_moved?: boolean;
+  /** 赞助等级因到期被系统降低 */
+  sponsor_demoted?: boolean;
+}
+
 /** 监测项摘要（列表用） */
 export interface MonitorSummary {
   key: string;
@@ -34,6 +46,16 @@ export interface MonitorSummary {
   updated_at: string;
   /** 最近探测快照，nil 表示该通道还没探测记录（新建或长期归档） */
   latest_probe?: LatestProbeSnapshot;
+  /** 仍在探测的各模型里最差的一条；停用或冷板的模型不计入 */
+  worst_probe?: LatestProbeSnapshot;
+  /** 最新一次探测为红的模型 */
+  failing_models?: string[];
+  /** 以下两项是配置值，实际生效值见 runtime */
+  sponsor_level?: string;
+  expires_at?: string;
+  expiry_state?: 'expired' | 'expiring';
+  /** 缺失表示运行时还没加载到该通道，此时按配置值展示 */
+  runtime?: MonitorRuntimeState;
 }
 
 /** ServiceConfig 的前端子集（详情/编辑用） */
@@ -137,6 +159,7 @@ export interface AdminMonitorListResponse {
 
 export interface AdminMonitorDetailResponse {
   monitor: MonitorFile;
+  runtime?: MonitorRuntimeState | null;
   probe_targets?: ProbeTarget[];
 }
 

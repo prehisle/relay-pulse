@@ -593,6 +593,14 @@ func (s *Service) AdminUpdate(ctx context.Context, publicID string, updates map[
 	return cr, nil
 }
 
+// setReviewNote 写入随批准/驳回提交的备注。没带备注时保留已保存的那条——
+// 前端批准按钮不传备注，直接覆盖会把管理员先前存的审核记录清空。要清空走 AdminUpdate。
+func setReviewNote(cr *ChangeRequest, note string) {
+	if strings.TrimSpace(note) != "" {
+		cr.AdminNote = note
+	}
+}
+
 // AdminApprove 批准变更请求
 func (s *Service) AdminApprove(ctx context.Context, publicID, note string) error {
 	cr, err := s.store.GetByPublicID(ctx, publicID)
@@ -614,7 +622,7 @@ func (s *Service) AdminApprove(ctx context.Context, publicID, note string) error
 
 	now := time.Now().Unix()
 	cr.Status = StatusApproved
-	cr.AdminNote = note
+	setReviewNote(cr, note)
 	cr.ReviewedAt = &now
 	cr.UpdatedAt = now
 	return s.store.Update(ctx, cr)
@@ -635,7 +643,7 @@ func (s *Service) AdminReject(ctx context.Context, publicID, note string) error 
 
 	now := time.Now().Unix()
 	cr.Status = StatusRejected
-	cr.AdminNote = note
+	setReviewNote(cr, note)
 	cr.ReviewedAt = &now
 	cr.UpdatedAt = now
 	return s.store.Update(ctx, cr)

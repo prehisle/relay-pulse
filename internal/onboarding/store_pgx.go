@@ -213,7 +213,7 @@ func (s *PgxStore) List(ctx context.Context, status, search string, limit, offse
 
 	countQuery := "SELECT COUNT(*) FROM onboarding_submissions" + whereClause
 	listQuery := "SELECT " + pgxAllColumns + " FROM onboarding_submissions" + whereClause +
-		fmt.Sprintf(" ORDER BY created_at DESC LIMIT $%d OFFSET $%d", len(filterArgs)+1, len(filterArgs)+2)
+		fmt.Sprintf(" ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d", len(filterArgs)+1, len(filterArgs)+2)
 
 	var total int
 	if err := s.pool.QueryRow(ctx, countQuery, filterArgs...).Scan(&total); err != nil {

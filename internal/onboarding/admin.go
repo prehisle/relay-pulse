@@ -222,7 +222,10 @@ func (s *Service) AdminReject(ctx context.Context, publicID, note string) error 
 
 	now := time.Now().Unix()
 	sub.Status = StatusRejected
-	sub.AdminNote = note
+	// 没写驳回说明时保留先前保存的备注
+	if strings.TrimSpace(note) != "" {
+		sub.AdminNote = note
+	}
 	sub.ReviewedAt = &now
 	sub.UpdatedAt = now
 	return s.store.Update(ctx, sub)

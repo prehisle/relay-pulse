@@ -289,3 +289,25 @@ func TestAdminUpdate_PSCOverrideValidation(t *testing.T) {
 		}
 	})
 }
+
+// 驳回时没写说明，不能把先前保存的审核备注清掉。
+func TestAdminReject_KeepsSavedNoteWhenBlank(t *testing.T) {
+	ctx := context.Background()
+	svc, store := newTestService(t)
+	saveSubmission(t, store, "note-1", "pending", 100)
+	if _, err := svc.AdminUpdate(ctx, "note-1", map[string]any{"admin_note": "已核实"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.AdminReject(ctx, "note-1", " "); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := store.GetByPublicID(ctx, "note-1"); got.AdminNote != "已核实" || got.Status != StatusRejected {
+		t.Errorf("note=%q status=%q", got.AdminNote, got.Status)
+	}
+	if err := svc.AdminReject(ctx, "note-1", "新说明"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := store.GetByPublicID(ctx, "note-1"); got.AdminNote != "新说明" {
+		t.Errorf("写了说明应覆盖，实际 %q", got.AdminNote)
+	}
+}

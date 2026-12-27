@@ -666,7 +666,8 @@
     "tabs": {
       "submissions": "申請管理",
       "monitors": "チャネル管理",
-      "changes": "変更リクエスト"
+      "changes": "変更リクエスト",
+      "pendingCount": "未処理 {{count}} 件"
     },
     "submissions": {
       "searchPlaceholder": "申請番号で検索（先頭8文字または完全なUUID）"
@@ -752,11 +753,26 @@
       "colService": "サービス",
       "colChannel": "チャネル",
       "colModels": "モデル数",
-      "colLatestStatus": "最新",
+      "colLatestStatus": "最悪",
       "colLatestLatency": "遅延",
       "colLatestTime": "時刻",
       "colBoard": "ボード",
       "colStatus": "ステータス",
+      "notProbing": "プローブ対象モデルの結果はまだありません",
+      "allHealth": "すべての健全性",
+      "healthAbnormal": "プローブ失敗",
+      "allExpiry": "すべての期限",
+      "expiryExpired": "期限切れ",
+      "expiryExpiring": "14日以内に期限切れ",
+      "colExpires": "スポンサー / 期限",
+      "configuredBoard": "設定値：{{board}}",
+      "autoBoard": "{{board}}（自動）",
+      "sponsorDemoted": "{{level}}（期限切れ降格）",
+      "failingModels": "プローブ失敗のモデル：{{models}}",
+      "autoMovedNotice": "このチャネルは現在、自動移動により「{{actual}}」にあります。設定値は「{{configured}}」のままです。",
+      "autoColdRestoreHint": "元に戻すには、編集画面で自動コールド免除を有効にして保存してください。",
+      "autoMoveRestoreHint": "回復条件を満たすと自動で戻ります。設定どおりのボードに固定するには、編集画面で自動移動の免除を有効にしてください。",
+      "sponsorDemotedNotice": "期限切れのため、スポンサーレベルは「{{actual}}」に下がっています。設定値は「{{configured}}」、期限日は {{date}} です。更新後は期限日を変更してください。自動コールド中のチャネルは、コールドを出た後にレベルが戻ります。",
       "colSource": "ソース",
       "latestProbe": {
         "none": "プローブ記録なし",
@@ -867,6 +883,7 @@
       "adminNotePlaceholder": "メモを入力...",
       "rejectNotePlaceholder": "却下理由を入力...",
       "confirmReject": "却下を確認",
+      "linkedMissing": "リンクのリクエスト {{id}} は現在の一覧にありません。別のページや別のステータスにあるか、削除された可能性があります。",
       "antiCheatNA": "不正禁止条項：対象外（監視関連項目の変更なし）",
       "antiCheatConfirmed": "不正禁止条項：確認済み",
       "antiCheatMissing": "不正禁止条項：未確認"

@@ -198,4 +198,19 @@ describe('useMonitorAdmin 列表搜索', () => {
     });
     expect(pending).toHaveLength(before);
   });
+
+  it('停用请求返回前已打开另一条通道时，不把旧通道的配置写进当前详情', async () => {
+    const openDetail = async (key: string) => {
+      await act(async () => { void hook.fetchDetail(key); });
+      await act(async () => {
+        pending[pending.length - 1].resolve({ monitor: { metadata: { revision: 1 }, monitors: [{ channel: key }] } });
+      });
+    };
+    await openDetail('a');
+    await act(async () => { void hook.toggleMonitor('a', { scope: 'channel', field: 'disabled', value: true }); });
+    await openDetail('b');
+    await act(async () => { pendingWrites[0].resolve({ monitor: { metadata: { revision: 2 }, monitors: [{ channel: 'a' }] } }); });
+    expect(hook.selectedKey).toBe('b');
+    expect(hook.selectedMonitor?.monitors[0].channel).toBe('b');
+  });
 });

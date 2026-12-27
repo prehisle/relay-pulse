@@ -3,6 +3,7 @@ import { apiGet, apiPost, apiPut, apiDelete, ApiError } from '../utils/apiClient
 import type {
   MonitorSummary,
   MonitorFile,
+  MonitorRuntimeState,
   AdminMonitorListResponse,
   AdminMonitorDetailResponse,
   AdminMonitorLogsResponse,
@@ -30,23 +31,37 @@ export interface ProbeResult {
   viaProxy: boolean;
 }
 
-export function useMonitorAdmin(token: string) {
+/** 列表筛选的初始值（从网址恢复）；挂载后改它不生效。 */
+export interface MonitorAdminInitial {
+  q?: string;
+  status?: string;
+  board?: string;
+  health?: string;
+  expiry?: string;
+}
+
+export function useMonitorAdmin(token: string, initial: MonitorAdminInitial = {}) {
   const [monitors, setMonitors] = useState<MonitorSummary[]>([]);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** 最近一次列表请求失败：旧数据不属于当前筛选，不能继续展示 */
+  const [listFailed, setListFailed] = useState(false);
 
   // Filters
-  const [boardFilter, setBoardFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [boardFilter, setBoardFilter] = useState(initial.board ?? '');
+  const [statusFilter, setStatusFilter] = useState(initial.status ?? '');
+  const [healthFilter, setHealthFilter] = useState(initial.health ?? '');
+  const [expiryFilter, setExpiryFilter] = useState(initial.expiry ?? '');
   // searchQuery 跟随输入即时更新（供受控输入框回显），debouncedSearchQuery 才驱动请求。
-  const [searchQuery, setSearchQuery] = useState('');
-  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initial.q ?? '');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(initial.q ?? '');
   const listAbortRef = useRef<AbortController | null>(null);
 
   // Detail
   const [selectedMonitor, setSelectedMonitor] = useState<MonitorFile | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedRuntime, setSelectedRuntime] = useState<MonitorRuntimeState | null>(null);
   const [probeTargets, setProbeTargets] = useState<ProbeTarget[]>([]);
   const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
   const detailAbortRef = useRef<AbortController | null>(null);
@@ -58,6 +73,13 @@ export function useMonitorAdmin(token: string) {
   const [probingTargets, setProbingTargets] = useState<Record<string, boolean>>({});
   const [probeResults, setProbeResults] = useState<Record<string, ProbeResult>>({});
   const [probeErrors, setProbeErrors] = useState<Record<string, string>>({});
+
+  // 写操作返回时用户可能已离开该通道或打开了另一条，此时不能再改动详情区，
+  // 否则会出现「显示 A 的配置、操作却发给 B」。
+  const selectedKeyRef = useRef(selectedKey);
+  useEffect(() => {
+    selectedKeyRef.current = selectedKey;
+  }, [selectedKey]);
 
   const authHeaders = useCallback((): HeadersInit => ({
     Authorization: `Bearer ${token}`,
@@ -81,12 +103,15 @@ export function useMonitorAdmin(token: string) {
     const ac = new AbortController();
     listAbortRef.current = ac;
     setIsLoading(true);
+    setListFailed(false);
     setError(null);
 
     try {
       const params = new URLSearchParams();
-      if (boardFilter) params.set('board', boardFilter);
+      if (boardFilter) params.set('effective_board', boardFilter);
       if (statusFilter) params.set('status', statusFilter);
+      if (healthFilter) params.set('health', healthFilter);
+      if (expiryFilter) params.set('expiry', expiryFilter);
       if (debouncedSearchQuery) params.set('q', debouncedSearchQuery);
 
       const qs = params.toString();
@@ -100,11 +125,12 @@ export function useMonitorAdmin(token: string) {
     } catch (e) {
       if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return;
       setError(e instanceof ApiError ? e.message : '加载失败');
+      setListFailed(true);
     } finally {
       // 只有仍是当前请求时才收起加载态，被后续请求顶掉的旧请求不碰
       if (listAbortRef.current === ac) setIsLoading(false);
     }
-  }, [token, boardFilter, statusFilter, debouncedSearchQuery, authHeaders]);
+  }, [token, boardFilter, statusFilter, healthFilter, expiryFilter, debouncedSearchQuery, authHeaders]);
 
   // 写操作（create/update/delete/toggle）成功后的列表刷新必须用最新筛选参数：
   // 它们 await 期间用户可能已改搜索词，闭包捕获的旧 fetchList 会按过期条件取数、
@@ -152,9 +178,9 @@ export function useMonitorAdmin(token: string) {
     }
   }, [token, authHeaders]);
 
-  // Fetch detail
-  const fetchDetail = useCallback(async (key: string) => {
-    if (!token) return;
+  // Fetch detail：成功打开返回 true（失败或被后续请求取代为 false）
+  const fetchDetail = useCallback(async (key: string): Promise<boolean> => {
+    if (!token) return false;
     detailAbortRef.current?.abort(); // 中止上一条在途详情，防止迟到响应覆盖新选中项
     const ac = new AbortController();
     detailAbortRef.current = ac;
@@ -163,21 +189,24 @@ export function useMonitorAdmin(token: string) {
 
     try {
       const resp = await apiGet<AdminMonitorDetailResponse>(
-        `/api/admin/monitors/${key}`,
+        `/api/admin/monitors/${encodeURIComponent(key)}`,
         { headers: authHeaders(), signal: ac.signal },
       );
-      if (ac.signal.aborted) return;
+      if (ac.signal.aborted) return false;
       // 详情成功返回后再清空上一通道的 probe 结果，避免串台；被取消的旧请求不清，
       // 让当前显示的通道保留其探测结果直到新详情真正就绪。
       setProbingTargets({});
       setProbeResults({});
       setProbeErrors({});
       setSelectedMonitor(resp.monitor);
+      setSelectedRuntime(resp.runtime ?? null);
       setProbeTargets(resp.probe_targets || []);
       setSelectedKey(key);
+      return true;
     } catch (e) {
-      if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return;
+      if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return false;
       setError(e instanceof ApiError ? e.message : '加载详情失败');
+      return false;
     } finally {
       if (detailAbortRef.current === ac) setDetailLoadingId(null);
     }
@@ -223,7 +252,7 @@ export function useMonitorAdmin(token: string) {
       fetchListRef.current();
       // 重新拉详情：刷新 probe_targets（保存可能改了子通道 model/template）并清空旧探测结果，
       // 避免查看态用陈旧 target 测到已不存在的 model。
-      await fetchDetail(key);
+      if (selectedKeyRef.current === key) await fetchDetail(key);
     } catch (e) {
       const msg = e instanceof ApiError ? e.message : '更新失败';
       setError(msg);
@@ -238,8 +267,10 @@ export function useMonitorAdmin(token: string) {
 
     try {
       await apiDelete(`/api/admin/monitors/${key}`, { headers: authHeaders() });
-      setSelectedMonitor(null);
-      setSelectedKey(null);
+      if (selectedKeyRef.current === key) {
+        setSelectedMonitor(null);
+        setSelectedKey(null);
+      }
       fetchListRef.current();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '删除失败');
@@ -269,7 +300,11 @@ export function useMonitorAdmin(token: string) {
         },
         { headers: authHeaders() },
       );
-      setSelectedMonitor(resp.monitor);
+      // 连续切换时响应可能乱序到达，不用旧版本盖掉新版本
+      if (selectedKeyRef.current === key) {
+        setSelectedMonitor(prev =>
+          prev && prev.metadata.revision > resp.monitor.metadata.revision ? prev : resp.monitor);
+      }
       fetchListRef.current();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '切换失败');
@@ -354,17 +389,24 @@ export function useMonitorAdmin(token: string) {
     total,
     isLoading,
     error,
+    listFailed,
 
     boardFilter,
     setBoardFilter,
     statusFilter,
     setStatusFilter,
+    healthFilter,
+    setHealthFilter,
+    expiryFilter,
+    setExpiryFilter,
     searchQuery,
     setSearchQuery,
+    debouncedSearchQuery,
     refreshList,
 
     selectedMonitor,
     selectedKey,
+    selectedRuntime,
     probeTargets,
     setSelectedMonitor,
     setSelectedKey,

@@ -5,7 +5,7 @@
 //   #1 auto 来源时 diff 当前值取 live_current（现网真实名），非提交时快照
 //   #2 non-auto 来源时 diff 当前值取提交时快照，并显示原因提示
 //   #3 保存审核备注时 onUpdate 只发 { admin_note }，不含 proposed 字段
-import { act } from 'react';
+import { act, useState } from 'react';
 import type { ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
@@ -45,11 +45,20 @@ function makeCr(overrides: Partial<AdminChangeRequest> = {}): AdminChangeRequest
 
 // ── 渲染工具 ──────────────────────────────────────────────
 
-type ListProps = ComponentProps<typeof ChangeRequestList>;
+type ListProps = Omit<ComponentProps<typeof ChangeRequestList>, 'expandedId' | 'setExpandedId'>;
+
+/** 展开态由页面持有，这里代为保存 */
+function Harness(props: ListProps) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  return <ChangeRequestList {...props} expandedId={expandedId} setExpandedId={setExpandedId} />;
+}
 
 function makeDefaultProps(overrides: Partial<ListProps> = {}): ListProps {
   return {
     changes: [makeCr()],
+    total: 1,
+    page: 1,
+    setPage: vi.fn(),
     isLoading: false,
     statusFilter: 'all',
     setStatusFilter: vi.fn(),
@@ -80,7 +89,7 @@ function renderExpanded(
   act(() => {
     root.render(
       <I18nextProvider i18n={i18n}>
-        <ChangeRequestList {...props} />
+        <Harness {...props} />
       </I18nextProvider>,
     );
   });

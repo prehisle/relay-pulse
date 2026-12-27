@@ -1,7 +1,7 @@
 import { useEffect, useState, type InputHTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eye, EyeOff, Copy, Check, X } from 'lucide-react';
-import type { MonitorConfig, MonitorFile, MonitorToggleRequest, ProbeHistoryEntry, ProbeTarget } from '../../types/monitor';
+import type { MonitorConfig, MonitorFile, MonitorRuntimeState, MonitorToggleRequest, ProbeHistoryEntry, ProbeTarget } from '../../types/monitor';
 import type { ProbeResult } from '../../hooks/useMonitorAdmin';
 import { PARENT_TARGET_KEY } from '../../hooks/useMonitorAdmin';
 import { MonitorLogsTab } from './MonitorLogsTab';
@@ -16,6 +16,8 @@ interface MonitorDetailProps {
   fetchTemplates: () => Promise<string[]>;
   monitorFile: MonitorFile;
   monitorKey: string;
+  /** 实际生效的板位与赞助等级；null 表示运行时还没加载到该通道 */
+  runtime?: MonitorRuntimeState | null;
   onBack: () => void;
   onSave: (file: MonitorFile, revision: number) => Promise<void>;
   onDelete: () => void;
@@ -57,8 +59,12 @@ interface SelectOption {
   label: string;
 }
 
+function optionLabel(options: SelectOption[], value: string): string {
+  return options.find(o => o.value === value)?.label ?? value;
+}
+
 export function MonitorDetail({
-  fetchTemplates, monitorFile, monitorKey, onBack,
+  fetchTemplates, monitorFile, monitorKey, runtime, onBack,
   onSave, onDelete, onToggle, onProbe, fetchLogs,
   probeTargets = [], probingTargets = {}, probeResults = {}, probeErrors = {},
 }: MonitorDetailProps) {
@@ -77,6 +83,8 @@ export function MonitorDetail({
   const [templates, setTemplates] = useState<string[]>([]);
 
   const root = monitorFile.monitors.find(m => !m.parent) || monitorFile.monitors[0];
+  // 后端接受大小写混写与首尾空白的板位；不归一的话，手写的 COLD 会被当成非冷板，保存时丢掉冷板原因
+  const rootBoard = (root?.board?.trim() || 'hot').toLowerCase();
   const children = monitorFile.monitors.filter(m => m.parent);
   // 子行停用态的真相源：probe_targets 只给「有效」值，这里按 model_id 回连到磁盘行。
   const rawChildByModelID = new Map(children.filter(c => c.model_id).map(c => [c.model_id!, c]));
@@ -103,7 +111,7 @@ export function MonitorDetail({
     proxy: root?.proxy || '',
     category: root?.category || '',
     sponsor_level: root?.sponsor_level || '',
-    board: root?.board || 'hot',
+    board: rootBoard,
     cold_reason: root?.cold_reason || '',
     interval: root?.interval || '',
     listed_since: root?.listed_since || '',
@@ -154,7 +162,7 @@ export function MonitorDetail({
   ], isEditing ? editFields.sponsor_level : root?.sponsor_level);
 
   /** 当前生效的板位：编辑态取草稿值，只读态取磁盘值（空视为热板，与服务端默认一致）。 */
-  const effectiveBoard = isEditing ? editFields.board : (root?.board || 'hot');
+  const effectiveBoard = isEditing ? editFields.board : (rootBoard);
 
   const boardOptions = withCurrentOption([
     { value: 'hot', label: t('admin.monitors.boardHot') },
@@ -183,7 +191,7 @@ export function MonitorDetail({
       proxy: root?.proxy || '',
       category: root?.category || '',
       sponsor_level: root?.sponsor_level || '',
-      board: root?.board || 'hot',
+      board: rootBoard,
       cold_reason: root?.cold_reason || '',
       interval: root?.interval || '',
       listed_since: root?.listed_since || '',
@@ -349,6 +357,31 @@ export function MonitorDetail({
       {saveError && (
         <div className="p-3 bg-danger/10 border border-danger/20 rounded-lg text-danger text-sm">
           {saveError}
+        </div>
+      )}
+
+      {/* 系统改动过的状态：下方表单显示的是配置值，不说明会让人误判 */}
+      {runtime?.auto_moved && (
+        <div className="p-3 bg-warning/10 border border-warning/20 rounded-lg text-sm text-secondary space-y-1">
+          <p className="text-warning font-medium">
+            {t('admin.monitors.autoMovedNotice', {
+              actual: optionLabel(boardOptions, runtime.board),
+              configured: optionLabel(boardOptions, rootBoard),
+            })}
+          </p>
+          {runtime.cold_reason && <p>{runtime.cold_reason}</p>}
+          <p className="text-muted">
+            {t(runtime.board === 'cold' ? 'admin.monitors.autoColdRestoreHint' : 'admin.monitors.autoMoveRestoreHint')}
+          </p>
+        </div>
+      )}
+      {runtime?.sponsor_demoted && (
+        <div className="p-3 bg-warning/10 border border-warning/20 rounded-lg text-sm text-warning">
+          {t('admin.monitors.sponsorDemotedNotice', {
+            date: root?.expires_at || '-',
+            actual: optionLabel(sponsorLevelOptions, runtime.sponsor_level || ''),
+            configured: optionLabel(sponsorLevelOptions, root?.sponsor_level || ''),
+          })}
         </div>
       )}
 

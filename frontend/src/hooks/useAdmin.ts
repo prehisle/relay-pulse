@@ -10,8 +10,16 @@ import type {
 
 const TOKEN_KEY = 'relay-pulse-admin-token';
 const SEARCH_DEBOUNCE_MS = 300;
+export const SUBMISSIONS_PAGE_SIZE = 20;
 
-export function useAdmin() {
+/** 列表的初始筛选（从网址恢复）；挂载后改它不生效。 */
+export interface SubmissionAdminInitial {
+  q?: string;
+  status?: SubmissionStatus | 'all';
+  page?: number;
+}
+
+export function useAdmin(initial: SubmissionAdminInitial = {}) {
   const [token, setTokenState] = useState<string>(() => {
     try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; }
   });
@@ -20,18 +28,19 @@ export function useAdmin() {
   // List state
   const [submissions, setSubmissions] = useState<AdminSubmission[]>([]);
   const [total, setTotal] = useState(0);
-  const [statusFilter, setStatusFilter] = useState<SubmissionStatus | 'all'>('all');
-  const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<SubmissionStatus | 'all'>(initial.status ?? 'all');
+  const [page, setPage] = useState(initial.page ?? 1);
   const [isLoading, setIsLoading] = useState(false);
   // searchQuery 跟随输入即时更新（供受控输入框回显），debouncedSearchQuery 才驱动请求。
-  const [searchQuery, setSearchQuery] = useState('');
-  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initial.q ?? '');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(initial.q ?? '');
 
   // Detail state
   const [selectedSubmission, setSelectedSubmission] = useState<AdminSubmission | null>(null);
   const [selectedApiKey, setSelectedApiKey] = useState<string>('');
   const [showApiKey, setShowApiKey] = useState(false);
   const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
+  const listAbortRef = useRef<AbortController | null>(null);
   const detailAbortRef = useRef<AbortController | null>(null);
 
   const [error, setError] = useState<string | null>(null);
@@ -56,22 +65,29 @@ export function useAdmin() {
   // 输入做 debounce：稳定 300ms 后才更新驱动请求的值，并同时回到第 1 页。
   // 把 setPage(1) 放在这里（而非输入回调里）可避免「翻到第 N 页后开始搜索」时
   // 先打一次「旧关键词 + 第 1 页」的多余请求，从而消除潜在的旧响应覆盖新响应。
+  // 关键词没变就不动页码：挂载时也会走到这里，否则从网址恢复的页码 300ms 后被打回第 1 页。
   useEffect(() => {
+    const next = searchQuery.trim();
+    if (next === debouncedSearchQuery) return;
     const timer = setTimeout(() => {
-      setDebouncedSearchQuery(searchQuery.trim());
+      setDebouncedSearchQuery(next);
       setPage(1);
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [searchQuery]);
+  }, [searchQuery, debouncedSearchQuery]);
 
   // Fetch list
   const fetchList = useCallback(async () => {
     if (!token) return;
+    // 中止上一条在途列表请求：迟到的旧响应不能覆盖新筛选的结果，也不能拿旧总数去改当前页码
+    listAbortRef.current?.abort();
+    const ac = new AbortController();
+    listAbortRef.current = ac;
     setIsLoading(true);
     setError(null);
 
     try {
-      const limit = 20;
+      const limit = SUBMISSIONS_PAGE_SIZE;
       const params = new URLSearchParams({
         status: statusFilter,
         limit: String(limit),
@@ -80,11 +96,17 @@ export function useAdmin() {
       if (debouncedSearchQuery) params.set('q', debouncedSearchQuery);
       const resp = await apiGet<AdminListResponse>(
         `/api/admin/submissions?${params.toString()}`,
-        { headers: authHeaders() },
+        { headers: authHeaders(), signal: ac.signal },
       );
+      if (ac.signal.aborted) return;
       setSubmissions(resp.submissions || []);
       setTotal(resp.total);
+      // 网址里的旧页码或处理掉末页最后一条后，本页可能已空：退回到还有数据的最后一页
+      if (!resp.submissions?.length && page > 1) {
+        setPage(Math.min(page - 1, Math.max(1, Math.ceil(resp.total / limit))));
+      }
     } catch (e) {
+      if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return;
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
         setIsAuthenticated(false);
         setError('认证失败，请重新输入 token');
@@ -92,7 +114,7 @@ export function useAdmin() {
         setError(e instanceof ApiError ? e.message : '加载失败');
       }
     } finally {
-      setIsLoading(false);
+      if (listAbortRef.current === ac) setIsLoading(false);
     }
   }, [token, statusFilter, page, debouncedSearchQuery, authHeaders]);
 
@@ -119,9 +141,9 @@ export function useAdmin() {
     return resp.templates ?? [];
   }, [token, authHeaders]);
 
-  // Fetch detail
-  const fetchDetail = useCallback(async (publicId: string) => {
-    if (!token) return;
+  // Fetch detail：成功打开返回 true（失败或被后续请求取代为 false）
+  const fetchDetail = useCallback(async (publicId: string): Promise<boolean> => {
+    if (!token) return false;
     detailAbortRef.current?.abort(); // 中止上一条在途详情，防止迟到响应覆盖新选中项
     const ac = new AbortController();
     detailAbortRef.current = ac;
@@ -129,16 +151,18 @@ export function useAdmin() {
     setError(null);
     try {
       const resp = await apiGet<AdminDetailResponse>(
-        `/api/admin/submissions/${publicId}`,
+        `/api/admin/submissions/${encodeURIComponent(publicId)}`,
         { headers: authHeaders(), signal: ac.signal },
       );
-      if (ac.signal.aborted) return;
+      if (ac.signal.aborted) return false;
       setSelectedSubmission(resp.submission);
       setSelectedApiKey(resp.api_key);
       setShowApiKey(false);
+      return true;
     } catch (e) {
-      if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return;
+      if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return false;
       setError(e instanceof ApiError ? e.message : '加载详情失败');
+      return false;
     } finally {
       // 仅当自己仍是最新一次请求时才清 loading：被后续请求取代的旧请求不得清掉新请求的 loading 态
       if (detailAbortRef.current === ac) setDetailLoadingId(null);
@@ -254,6 +278,7 @@ export function useAdmin() {
     isLoading,
     searchQuery,
     setSearchQuery,
+    debouncedSearchQuery,
     fetchList,
 
     // Detail
