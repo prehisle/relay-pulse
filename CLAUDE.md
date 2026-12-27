@@ -362,6 +362,8 @@ HTTP 响应
 
 - **`GET /api/events` / `/api/events/latest`**：**强制鉴权**，未配置 `events.api_token` 时返回 **503**（不是 401、也不是静默开放）。
 - **`POST /api/change/test`**：`target_key`（`provider--service--channel`）**必填**；`Model`/`RequestModel`/`ModelVendor` 一律由服务端按该 key 从运行时**父行**读取，**不信客户端**（理由见「探测链路统一」）。
+- **`GET /api/admin/monitors`** 的 `board`/`sponsor_level` 是**配置值**（rpdiag 采样器在读，含义不能改）；automove 与到期降级后的实际状态在 `runtime` 里。筛实际状态用 `effective_board`/`expiry`/`health=abnormal`，旧 `board` 参数仍按配置值筛。
+- **`GET /go/channel/:id`**：rpdiag 的「看可用率」入口，按 `channel_id` 302 到首页对应服务商；停用、隐藏、未知一律去无筛选的全板首页，`no-store`。
 - **`POST /api/admin/monitors/:key/probe`**：走完整 `ServiceConfig`，与 scheduler **字段级一致**；且**配了代理就自动走代理**（公开 onboarding/change 自测永不走）。
 - **`DELETE /api/admin/monitors/:key`** 是**软删除**（归档到 `monitors.d/.archive/`），不是真删。
 - **公开写入端点一律 IP 限流**：`POST /api/onboarding/submit`、`/api/onboarding/test`、`/api/change/test` 都按 IP 日配额限流（`onboarding.max_per_ip_per_day` 默认 **5**；`onboarding.change_requests.max_per_ip_per_day` 默认 **3**，两者**独立计数**、change 侧与 onboarding 解耦）。2026-07-25 遭过系统化探测，别在新增公开写入端点时忘了挂限流。

@@ -286,6 +286,9 @@ func NewServer(store storage.Storage, cfg *config.AppConfig, port string, autoMo
 	router.GET("/sitemap.xml", handler.GetSitemap)
 	router.GET("/robots.txt", handler.GetRobots)
 
+	// 站外（rpdiag）按 channel_id 跳到对应服务商
+	router.GET("/go/channel/:id", handler.GetChannelRedirect)
+
 	// 版本信息 API
 	router.GET("/api/version", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
