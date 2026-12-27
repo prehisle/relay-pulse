@@ -21,7 +21,7 @@ repos:
       - id: commitlint
         stages: [commit-msg]
         additional_dependencies:
-          - '@commitlint/config-conventional'
+          - '@commitlint/config-conventional@19.8.1'  # 须与 rev 自带的 commitlint 大版本一致，不锁会装到不兼容的新版
 
   # Go 代码格式化和检查
   - repo: local
