@@ -1,0 +1,43 @@
+{
+	"self_serve_label": "Claude Sonnet 5.6",
+	"_comment": "Claude Sonnet 5.6 ping 探针（2026-12-27 真抓包，claude-cli 2.1.354，mitmproxy 拦官方端点、请求不外发）。版本为何取 2.1.354、形态变化、抓包环境、cch 校准与 body 的有意改动，都与同批的 cc-opus56-ping-20261227 相同，见它的 _comment；本文件只有模型名、session_id、cc_prompt_id 与据此重算的 cch 不同。改 body 任一字节都必须重算 cch。model 取 \"Sonnet 5.6\"；要续写旧的 Sonnet 序列就在监测行上显式写 model: Sonnet。2026-12-27 verify-live：api.saiai.top 3/3 status=1（1.0–1.2s）、ccyou.dev 2/2（1.3–1.4s）；saiai 上另核回显 model=claude-sonnet-5-6、stop_reason=end_turn、正文 pong；偶尔会产出个位数的思考 token（一次 9、一次 0），1024 预算远够。",
+	"model": "Sonnet 5.6",
+	"request_model": "claude-sonnet-5-6",
+	"model_vendor": "anthropic",
+	"url": "{{BASE_URL}}/v1/messages?beta=true",
+	"method": "POST",
+	"headers": {
+		"Accept": "application/json",
+		"Authorization": "Bearer {{API_KEY}}",
+		"Content-Type": "application/json",
+		"User-Agent": "claude-cli/2.1.354 (external, sdk-cli)",
+		"X-Claude-Code-Session-Id": "e2719d5c-48b0-4a6f-9d13-7ca5f08b2e61",
+		"X-Stainless-Arch": "x64",
+		"X-Stainless-Lang": "js",
+		"X-Stainless-OS": "Linux",
+		"X-Stainless-Package-Version": "0.128.0",
+		"X-Stainless-Retry-Count": "0",
+		"X-Stainless-Runtime": "node",
+		"X-Stainless-Runtime-Version": "v26.12.1",
+		"X-Stainless-Timeout": "600",
+		"anthropic-beta": "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,prompt-caching-scope-2026-01-05,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,tool-provenance-2026-10-26,thinking-token-count-2026-05-13,mid-conversation-system-clear-at-2026-08-21,effort-2025-11-24,thinking-binding-controls-2026-08-01,extended-cache-ttl-2025-04-11,cache-diagnosis-2026-04-07",
+		"anthropic-dangerous-direct-browser-access": "true",
+		"anthropic-version": "2023-06-01",
+		"x-app": "cli",
+		"x-claude-1p-request-class": "main",
+		"x-claude-code-prompt-id": "3b96f0d8-e57a-4c21-b48f-60d2a91c7e35",
+		"x-claude-code-request-class": "main",
+		"x-claude-code-sandy-plover": "[]",
+		"x-client-request-id": "{{RAND_UUID2}}",
+		"Accept-Encoding": "gzip, deflate, br, zstd"
+	},
+	"body": {"model":"claude-sonnet-5-6","messages":[{"role":"user","content":"ping"}],"system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.354.023; cc_entrypoint=sdk-cli; cch=08da8; cc_prompt_id=3b96f0d8-e57a-4c21-b48f-60d2a91c7e35; cc_turn_origin=sdk; cc_prompt_index=0; cc_turn_index=1;"},{"type":"text","text":"You are a Claude agent, built on Anthropic's Claude Agent SDK.","cache_control":{"type":"ephemeral","ttl":"1h"}},{"type":"text","text":"Only reply pong.","cache_control":{"type":"ephemeral","ttl":"1h"}}],"tools":[],"metadata":{"user_id":"{\"device_id\":\"73afe81a689ab2d103b251c6ae40fa53be4e3c786d88dbd71bbc241d64ae678a\",\"account_uuid\":\"\",\"session_id\":\"e2719d5c-48b0-4a6f-9d13-7ca5f08b2e61\"}"},"max_tokens":1024,"thinking":{"type":"adaptive","display":"omitted"},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":"all"}]},"output_config":{"effort":"low"},"diagnostics":{"previous_message_id":null},"stream":true},
+	"response": {
+		"success_contains": "pong"
+	},
+	"probe": {
+		"slow_latency": "8s",
+		"timeout": "15s",
+		"retry": 0
+	}
+}
