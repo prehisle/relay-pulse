@@ -438,9 +438,12 @@ func compressed(t *testing.T, encoding, body string) []byte {
 	if err := w.Close(); err != nil {
 		t.Fatalf("%s close: %v", encoding, err)
 	}
-	// 内容太短时压缩器会原样存一份，那样不解压也读得出来，测试就成了摆设。
-	if tail := body[len(body)/2:]; bytes.Contains(buf.Bytes(), []byte(tail)) {
-		t.Fatalf("前提不成立：%s 没有真的压缩，原文还在里面", encoding)
+	// 内容太短、压不动时，压缩器会原样存一份（从多短算起，Go 1.26 与 1.27 就不一样），那样不解压
+	// 也读得出来，测试就成了摆设。被测的内容都在开头，查这一段有没有原样留下来的。
+	for i := 0; i+16 <= min(len(body), 1024); i += 16 {
+		if bytes.Contains(buf.Bytes(), []byte(body[i:i+16])) {
+			t.Fatalf("前提不成立：%s 没有真的压缩，结果里还有原文 %q", encoding, body[i:i+16])
+		}
 	}
 	return buf.Bytes()
 }
@@ -490,7 +493,8 @@ func TestInlineProbe_ReadsCompressedResponse(t *testing.T) {
 	}
 
 	t.Run("压缩过的回显照样拒绝", func(t *testing.T) {
-		result := run(t, "gzip", http.StatusOK, `{"headers":{"Authorization":"Bearer `+apiKey+`"},"data":"pong"}`, DefaultMaxResponseBytes)
+		echo := strings.Repeat(`{"headers":{"Authorization":"Bearer `+apiKey+`"}},`, 4)
+		result := run(t, "gzip", http.StatusOK, `{"echo":[`+echo+`{}],"data":"pong"}`, DefaultMaxResponseBytes)
 		if result.Status != 0 || result.Err == nil || !strings.Contains(result.Err.Error(), "回显") {
 			t.Fatalf("应按回显拒绝，实际 (%d, %q) err=%v", result.Status, result.SubStatus, result.Err)
 		}
