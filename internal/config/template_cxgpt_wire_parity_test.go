@@ -36,6 +36,7 @@ var cxGPTWireDerivedTemplates = []string{
 	"cx-gpt56luna-arith.json",
 	"cx-gpt56terra-arith.json",
 	"cx-gpt61sol-arith.json",
+	"cx-gpt61terra-arith.json",
 	"cx-gpt6astra-arith.json",
 	"cx-gpt6luna-arith.json",
 	"cx-gpt6sol-arith.json",
