@@ -75,12 +75,12 @@ MUTATIONS = [
      '"session-id": "{{RAND_UUID_V7}}"',
      SELECTORS),
 
-    # ⑩ 反向：把请求级的 x-client-request-id 也并进会话占位符。真 claude-cli 抓包里
-    #    同一次调用的 6 次重试中唯一在变的就是它；冻住它可能撞上网关去重 = 探针假红。
-    ("把源的 x-client-request-id 并进会话占位符（请求级退化成会话级）",
+    # ⑩ 请求编号退回每请求随机：与 thread-id 对不上，不是真 codex 会发的形态（源码里它就是
+    #    thread_id）。零运行时症状，直到遇上校验会话元数据的网关——探针假红，真客户端正常。
+    ("把源的 x-client-request-id 改回每请求随机（与会话编号对不上）",
      SRC,
-     '"x-client-request-id": "{{RAND_UUID_V7}}"',
      '"x-client-request-id": "{{SESSION_UUID_V7}}"',
+     '"x-client-request-id": "{{RAND_UUID_V7}}"',
      SELECTORS),
 
     # ⑦ 新增模板漏登记的对偶：从族名单里摘掉一项，目录里就多出一个不受保护的成员。

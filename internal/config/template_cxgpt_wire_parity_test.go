@@ -62,8 +62,9 @@ var cxGPTWireRequiredHeaderMarkers = []string{
 	`"x-codex-turn-metadata"`,
 	`"chatgpt-account-id": "{{STABLE_UUID2}}"`,
 	`{{UNIX_MS}}`,
-	// 会话级 / 请求级的分工（2026-09-21 拆开，理由见 cx-gpt-arith 的 _comment 与
-	// identity.DeriveSessionUUIDv7）。两条一起钉，任何一侧被改回同一个占位符都会红。
+	// 会话级字段同组同值（理由见 cx-gpt-arith 的 _comment 与 identity.DeriveSessionUUIDv7）。
+	// x-client-request-id 也在这一组：codex 源码把 thread_id 原样写进这个头。2026-09-21 曾按
+	// claude-cli 的规律拆成每请求随机，有网关据此判「会话标识冲突」拒收，2026-12-29 改回。
 	`"session-id": "{{SESSION_UUID_V7}}"`,
 	`"thread-id": "{{SESSION_UUID_V7}}"`,
 	`"x-codex-window-id": "{{SESSION_UUID_V7}}:0"`,
@@ -71,8 +72,8 @@ var cxGPTWireRequiredHeaderMarkers = []string{
 	`\"thread_id\":\"{{SESSION_UUID_V7}}\"`,
 	`\"window_id\":\"{{SESSION_UUID_V7}}:0\"`,
 	`\"context_window_id\":\"{{SESSION_UUID_V7}}\"`,
-	`"x-client-request-id": "{{RAND_UUID_V7}}"`,
-	// 轮次级独立成组：turn 与 root-turn 同值、但与会话/请求两组都不同（真抓包的关系）。
+	`"x-client-request-id": "{{SESSION_UUID_V7}}"`,
+	// 轮次级独立成组：turn 与 root-turn 同值、但与会话组不同（真抓包的关系）。
 	`\"turn_id\":\"{{RAND_UUID_V7_2}}\"`,
 	`\"root_turn_id\":\"{{RAND_UUID_V7_2}}\"`,
 	// codex-cli 0.159.2 起 turn metadata 必带的四个字段（2026-09-30 对照 0.155.1 重抓得出）。
@@ -94,6 +95,8 @@ var cxGPTWireForbiddenHeaderMarkers = []string{
 	// 症状（请求照发、探针照绿），只会让上游重新看到 288 会话/天/行。
 	`"session-id": "{{RAND_UUID_V7}}"`,
 	`"thread-id": "{{RAND_UUID_V7}}"`,
+	// 请求编号退回每请求随机 = 重新与 thread-id 对不上，校验会话元数据的网关会拒收（探针假红）。
+	`"x-client-request-id": "{{RAND_UUID_V7}}"`,
 }
 
 var cxGPTWireRequiredBodyMarkers = []string{

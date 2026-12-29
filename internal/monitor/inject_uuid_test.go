@@ -122,10 +122,9 @@ func TestInjectPlaceholders_SameNameSameValue(t *testing.T) {
 	if vals["w1"] != vals["w2"] {
 		t.Errorf("同名占位符取值不一致: %q vs %q", vals["w1"], vals["w2"])
 	}
-	// 会话级与请求级必须是两个不同的值：模板正是靠这条把 session-id 与
-	// x-client-request-id 分开的，合并回同一个值就是本次改动要消除的那个形态。
+	// 「窗口内稳定」与「每次随机」是两种语义，取到同值说明替换项串了。
 	if vals["w1"] == vals["s1"] {
-		t.Error("{{SESSION_UUID_V7}} 与 {{RAND_UUID_V7}} 取到同值——会话级与请求级又被合并了")
+		t.Error("{{SESSION_UUID_V7}} 与 {{RAND_UUID_V7}} 取到同值——会话级与每次随机的替换项串了")
 	}
 	// headers 与 body 共用同一个 replacer，同名必须跨两侧也同值
 	if headers["x-a"] != vals["s1"] {

@@ -197,7 +197,8 @@ func InjectVariables(cfg *config.ServiceConfig, uidMgr *identity.UserIDManager) 
 		// 会话级标识：按监测行 + 滚动时间窗派生，窗口内恒定（分叉见 sessionUUID）。
 		// 语义分工与「为什么不能永久冻结」写在 identity.DeriveSessionUUIDv7 与
 		// SessionWindow 的注释里。
-		// ⚠️ 别拿它替 {{RAND_UUID_V7}} 去填 x-client-request-id 这类请求级字段。
+		// ⚠️ x-client-request-id 用不用它看客户端：codex 填的就是 thread id（用它），
+		// claude-cli 每次请求换新（用 {{RAND_UUID2}}）。
 		"{{SESSION_UUID_V7}}", sessionUUID(cfg, requestModel),
 		// 按通道派生、格式合法的稳定 UUID。与 {{USER_ACCOUNT_UUID}} 的区别是
 		// 格式位合规（见 identity.DeriveUUIDv4）；两个槽位是因为真实客户端常同时

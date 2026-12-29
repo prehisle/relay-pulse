@@ -27,14 +27,17 @@ const SessionWindow = time.Hour
 // DeriveSessionUUIDv7 为一条监测行派生**窗口内稳定**的会话标识（合法 UUIDv7）。
 //
 // 与 {{RAND_UUID_V7}}（每次注入重新生成）的分工是语义上的，别混用：
-//   - 会话级字段（session-id / thread-id / window-id / context_window_id / prompt_cache_key）
-//     用本函数——同一条 (provider, service, channel, model) 在一个窗口内发出的所有探测
-//     共用一个值，这才是「一条会话里的多个 turn」的真实形态。（唯一例外是恰好跨过窗口
-//     边界的重试，那时会换新会话；cx-gpt 族模板 retry:0，现网不会发生。）
-//   - 请求级字段（x-client-request-id）与轮次级字段（turn_id / root_turn_id）必须保持每次
-//     随机。真 claude-cli 抓包实证：同一次调用的 6 次重试里，唯一在变的就是
-//     x-client-request-id。把它冻住不仅不真实，还可能撞上网关的去重/幂等，
-//     后果是探针被静默丢弃、面板出现查不出原因的假红。
+//   - 会话级字段（session-id / thread-id / window-id / context_window_id / prompt_cache_key，
+//     以及 codex 的 x-client-request-id）用本函数——同一条 (provider, service, channel, model)
+//     在一个窗口内发出的所有探测共用一个值，这才是「一条会话里的多个 turn」的真实形态。
+//     （唯一例外是恰好跨过窗口边界的重试，那时会换新会话；cx-gpt 族模板 retry:0，现网
+//     不会发生。）
+//   - 轮次级字段（turn_id / root_turn_id）必须保持每次随机。
+//   - x-client-request-id 归哪一级因客户端而异，照目标客户端定，别互相套用：codex 把
+//     thread_id 原样写进这个头（codex-api/src/endpoint/responses.rs），属会话级；
+//     claude-cli 每次请求都换新（同一次调用的 6 次重试里唯一在变的就是它），属请求级，
+//     仿它用 {{RAND_UUID2}}。2026-09-21 曾把 claude-cli 的规律套到 codex 模板上，
+//     校验会话元数据的网关据此拒收，真客户端却正常，探针因此假红。
 //
 // 派生键含 model 是站长的要求（「同一个通道同一个模型使用固定 session」）。注意这与
 // {{STABLE_UUID}} 那套不同：GetUserIDPair 的 channelKey 只有 provider/service/channel、
