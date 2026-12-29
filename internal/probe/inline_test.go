@@ -1,6 +1,9 @@
 package probe
 
 import (
+	"bytes"
+	"compress/gzip"
+	"compress/zlib"
 	"context"
 	"encoding/json"
 	"io"
@@ -10,6 +13,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/andybalholm/brotli"
+	"github.com/klauspost/compress/zstd"
 
 	"monitor/internal/config"
 	"monitor/internal/identity"
@@ -404,4 +410,115 @@ func TestHasConflictingArithAnswer_NonArithExpected(t *testing.T) {
 	if hasConflictingArithAnswer("pong RP_ANSWER=1 RP_ANSWER=2", "pong") {
 		t.Error("非算术题的预期值不应触发多答案检测")
 	}
+}
+
+// compressed 按 Content-Encoding 的写法压缩一段响应体。
+func compressed(t *testing.T, encoding, body string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	var w io.WriteCloser
+	switch encoding {
+	case "gzip":
+		w = gzip.NewWriter(&buf)
+	case "deflate":
+		w = zlib.NewWriter(&buf)
+	case "br":
+		w = brotli.NewWriter(&buf)
+	case "zstd":
+		var err error
+		if w, err = zstd.NewWriter(&buf); err != nil {
+			t.Fatalf("zstd writer: %v", err)
+		}
+	default:
+		t.Fatalf("未知的压缩方式 %q", encoding)
+	}
+	if _, err := io.WriteString(w, body); err != nil {
+		t.Fatalf("%s write: %v", encoding, err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("%s close: %v", encoding, err)
+	}
+	// 内容太短时压缩器会原样存一份，那样不解压也读得出来，测试就成了摆设。
+	if tail := body[len(body)/2:]; bytes.Contains(buf.Bytes(), []byte(tail)) {
+		t.Fatalf("前提不成立：%s 没有真的压缩，原文还在里面", encoding)
+	}
+	return buf.Bytes()
+}
+
+// TestInlineProbe_ReadsCompressedResponse 锁住内联探测对压缩回流的处理。cc-* 的 ping 系模板显式
+// 写了 Accept-Encoding，Go 就不再自动解压；2026-12-29 实测 17 家在测的 Claude 通道里有 2 家会压缩，
+// 它们定时探测恒绿、收录测试和后台手动测试恒判内容不符。回显检测、大小上限和错误摘要也必须
+// 读解压后的内容，否则压缩一下就绕过去了。
+func TestInlineProbe_ReadsCompressedResponse(t *testing.T) {
+	const apiKey = "sk-zip/Test+Key<1234567890"
+	const pong = "event: content_block_delta\n" +
+		`data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"pong"}}` + "\n\n" +
+		"event: message_stop\n" + `data: {"type":"message_stop"}` + "\n\n"
+
+	run := func(t *testing.T, encoding string, status int, body string, limit int64) *probeResult {
+		t.Helper()
+		reply := compressed(t, encoding, body)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !strings.Contains(r.Header.Get("Accept-Encoding"), encoding) {
+				t.Errorf("前提不成立：请求没有声明 %s", encoding)
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.Header().Set("Content-Encoding", encoding)
+			w.WriteHeader(status)
+			_, _ = w.Write(reply)
+		}))
+		defer srv.Close()
+		cfg := &config.ServiceConfig{
+			Provider: "probe", Service: "cc", BaseURL: srv.URL, URLPattern: "{{BASE_URL}}", Method: http.MethodPost,
+			Headers: map[string]string{"Authorization": "Bearer {{API_KEY}}", "Accept-Encoding": "gzip, deflate, br, zstd"},
+			Body:    `{}`, APIKey: apiKey, SuccessContains: "pong", TimeoutDuration: 5 * time.Second,
+		}
+		p := &internalProber{client: srv.Client(), maxBodyBytes: limit, uidMgr: identity.NewUserIDManager()}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return p.probe(ctx, cfg, false, "")
+	}
+
+	for _, encoding := range []string{"gzip", "deflate", "br", "zstd"} {
+		t.Run(encoding+" 正常应答判绿", func(t *testing.T) {
+			result := run(t, encoding, http.StatusOK, pong, DefaultMaxResponseBytes)
+			if result.Status != 1 || result.ResponseSnippet != "pong" {
+				t.Fatalf("应判绿且摘要是正文，实际 (%d, %q) 摘要=%q err=%v",
+					result.Status, result.SubStatus, result.ResponseSnippet, result.Err)
+			}
+		})
+	}
+
+	t.Run("压缩过的回显照样拒绝", func(t *testing.T) {
+		result := run(t, "gzip", http.StatusOK, `{"headers":{"Authorization":"Bearer `+apiKey+`"},"data":"pong"}`, DefaultMaxResponseBytes)
+		if result.Status != 0 || result.Err == nil || !strings.Contains(result.Err.Error(), "回显") {
+			t.Fatalf("应按回显拒绝，实际 (%d, %q) err=%v", result.Status, result.SubStatus, result.Err)
+		}
+		if strings.Contains(result.ResponseSnippet, "1234567890") {
+			t.Errorf("摘要里残留 key 片段: %q", result.ResponseSnippet)
+		}
+	})
+
+	t.Run("解压后超过上限", func(t *testing.T) {
+		const limit = 64 << 10
+		body := pong + strings.Repeat(" ", 8<<20)
+		if n := len(compressed(t, "gzip", body)); n >= limit {
+			t.Fatalf("前提不成立：压缩后 %d 字节，应当远小于上限", n)
+		}
+		result := run(t, "gzip", http.StatusOK, body, limit)
+		if result.Status != 0 || result.SubStatus != "response_too_large" {
+			t.Fatalf("应判 (0, response_too_large)，实际 (%d, %q)", result.Status, result.SubStatus)
+		}
+	})
+
+	t.Run("压缩过的错误信息读得出来且脱敏", func(t *testing.T) {
+		body := `{"error":{"message":"余额不足 ` + apiKey + `，请充值"},"message":"余额不足 ` + apiKey + `，请充值"}`
+		result := run(t, "br", http.StatusForbidden, body, DefaultMaxResponseBytes)
+		if result.SubStatus != "auth_error" || !strings.Contains(result.ResponseSnippet, "余额不足") {
+			t.Fatalf("摘要应是上游原话，实际 %q 摘要=%q", result.SubStatus, result.ResponseSnippet)
+		}
+		if strings.Contains(result.ResponseSnippet, "1234567890") {
+			t.Errorf("摘要里残留 key 片段: %q", result.ResponseSnippet)
+		}
+	})
 }

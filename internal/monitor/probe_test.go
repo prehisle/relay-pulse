@@ -248,9 +248,57 @@ func TestDecompressBody(t *testing.T) {
 			if tc.encoding != "" {
 				resp.Header.Set("Content-Encoding", tc.encoding)
 			}
-			got := decompressBodyIfNeeded(resp, tc.data, "p", "s", "c", "m")
-			if !bytes.Equal(got, tc.want) {
-				t.Errorf("want %q, got %q", tc.want, got)
+			got, truncated := DecompressBodyLimited(resp, tc.data, MaxResponseBodyBytes, "p", "s", "c", "m")
+			if !bytes.Equal(got, tc.want) || truncated {
+				t.Errorf("want %q, got %q (truncated=%v)", tc.want, got, truncated)
+			}
+		})
+	}
+}
+
+// 帧头声明的窗口超过 HTTP 允许的 8 MB 就不解：窗口由对方声明、解码器照着分配内存。
+// 刚好 8 MB 的必须照常解开。
+func TestDecompressBody_ZstdWindowIsCapped(t *testing.T) {
+	t.Parallel()
+
+	payload := []byte("hello decompression test")
+	frame := func(window int) []byte {
+		var buf bytes.Buffer
+		w, err := zstd.NewWriter(&buf, zstd.WithWindowSize(window))
+		if err != nil {
+			t.Fatalf("zstd writer: %v", err)
+		}
+		// 先写再 Flush：写帧头时还不知道总长，窗口才会按声明写进去；一次写完的小内容
+		// 帧头里的窗口就是内容长度，测不到上限。
+		if _, err := w.Write(payload); err != nil {
+			t.Fatalf("zstd write: %v", err)
+		}
+		if err := w.Flush(); err != nil {
+			t.Fatalf("zstd flush: %v", err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatalf("zstd close: %v", err)
+		}
+		var h zstd.Header
+		if err := h.Decode(buf.Bytes()); err != nil || h.WindowSize != uint64(window) {
+			t.Fatalf("test premise broken: frame declares window %d (err=%v), want %d", h.WindowSize, err, window)
+		}
+		return buf.Bytes()
+	}
+
+	for _, tc := range []struct {
+		name   string
+		window int
+		want   []byte
+	}{
+		{"8MB 照常解开", 8 << 20, payload},
+		{"16MB 退回原始字节", 16 << 20, frame(16 << 20)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := &http.Response{Header: http.Header{"Content-Encoding": {"zstd"}}}
+			got, truncated := DecompressBodyLimited(resp, frame(tc.window), MaxResponseBodyBytes, "p", "s", "c", "m")
+			if !bytes.Equal(got, tc.want) || truncated {
+				t.Errorf("want %q, got %q (truncated=%v)", tc.want, got, truncated)
 			}
 		})
 	}

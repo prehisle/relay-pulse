@@ -126,6 +126,14 @@ func (p *internalProber) probe(ctx context.Context, cfg *config.ServiceConfig, c
 		return result
 	}
 
+	// 与定时探测用同一个解压函数，理由见那边。下面的回显检测、答案比对和摘要都读解压后的内容。
+	body, truncated := monitor.DecompressBodyLimited(resp, body, p.maxBodyBytes, cfg.Provider, cfg.Service, cfg.Channel, cfg.Model)
+	if truncated {
+		result.SubStatus = "response_too_large"
+		result.Err = fmt.Errorf("%w（解压后，%d bytes）", errResponseTooLarge, p.maxBodyBytes)
+		return result
+	}
+
 	status, sub := classifyHTTPStatus(resp.StatusCode, latency, cfg.SlowLatencyDuration)
 	result.Status = status
 	result.SubStatus = sub

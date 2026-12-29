@@ -457,11 +457,9 @@ retryLoop:
 				}
 			}
 
-			// 内容解压：根据 Content-Encoding 处理 br/zstd/gzip/deflate
-			// Go 的 http.Transport 在用户显式设置 Accept-Encoding 请求头时不会自动解压
 			// 解压输出同样受上限约束，否则几 KB 的解压炸弹就能绕过上面的读取上限。
 			var decompressTruncated bool
-			bodyBytes, decompressTruncated = decompressBodyLimited(resp, bodyBytes, p.maxBodyBytes, cfg.Provider, cfg.Service, cfg.Channel, cfg.Model)
+			bodyBytes, decompressTruncated = DecompressBodyLimited(resp, bodyBytes, p.maxBodyBytes, cfg.Provider, cfg.Service, cfg.Channel, cfg.Model)
 			if decompressTruncated {
 				bodyTruncatedAt = p.maxBodyBytes
 				logger.Warn("probe", "解压后响应体超过读取上限，已截断",
@@ -473,7 +471,7 @@ retryLoop:
 			data, readErr := readBodyPrefixAndDrain(resp.Body, httpFailureBodyCaptureLimit)
 			bodyReadLatency = int(time.Since(bodyReadStart).Milliseconds())
 			totalLatency += bodyReadLatency
-			bodyBytes, _ = decompressBodyLimited(resp, data, p.maxBodyBytes, cfg.Provider, cfg.Service, cfg.Channel, cfg.Model)
+			bodyBytes, _ = DecompressBodyLimited(resp, data, p.maxBodyBytes, cfg.Provider, cfg.Service, cfg.Channel, cfg.Model)
 			switch {
 			case readErr == nil:
 			case isTolerableReadError(readErr):
@@ -657,18 +655,17 @@ func evaluateStatus(baseStatus int, baseSubStatus storage.SubStatus, body []byte
 	return baseStatus, baseSubStatus
 }
 
-// decompressBodyIfNeeded 根据 Content-Encoding 解压响应体，失败则保留原始数据。
-// 支持 br/zstd/gzip/deflate，并保留 gzip/zstd 魔术头兜底处理。
-// decompressBodyIfNeeded 是 decompressBodyLimited 的默认上限版本，供只关心内容、
-// 不关心是否被截断的调用方使用。
-func decompressBodyIfNeeded(resp *http.Response, data []byte, provider, service, channel, model string) []byte {
-	out, _ := decompressBodyLimited(resp, data, MaxResponseBodyBytes, provider, service, channel, model)
-	return out
-}
+// maxZstdWindow 是接受的 zstd 窗口上限：RFC 9659 规定 HTTP 里不得超过 8 MB。窗口大小由对方
+// 在帧头里声明、解码器照着分配内存，而解码库默认放行到 512 MB；内联探测又对公众开放，
+// 不设这道上限，一个几十字节的响应就能让本进程去要半个 G。
+const maxZstdWindow = 8 << 20
 
-// decompressBodyLimited 按 Content-Encoding（或魔术头）解压，解压输出最多 limit 字节；
-// 第二个返回值表示输出被截断。解压失败沿用原行为：回退原始字节、不算截断。
-func decompressBodyLimited(resp *http.Response, data []byte, limit int64, provider, service, channel, model string) ([]byte, bool) {
+// DecompressBodyLimited 按 Content-Encoding 解压响应体（br/zstd/gzip/deflate，没写这个头时看
+// 魔术头），解压输出最多 limit 字节；第二个返回值表示输出被截断。解压失败就退回原始字节、不算截断。
+//
+// 定时探测与内联探测共用：模板显式写了 Accept-Encoding 时 Go 的 http.Transport 不再替我们解压。
+// 两条路径必须用同一份，否则会压缩回流的中转商在面板上是绿的、在收录测试里恒判内容不符。
+func DecompressBodyLimited(resp *http.Response, data []byte, limit int64, provider, service, channel, model string) ([]byte, bool) {
 	if len(data) == 0 {
 		return data, false
 	}
@@ -718,7 +715,7 @@ func decompressBrotli(data []byte, limit int64, provider, service, channel, mode
 }
 
 func decompressZstd(data []byte, limit int64, provider, service, channel, model string) ([]byte, bool) {
-	decoder, err := zstd.NewReader(bytes.NewReader(data))
+	decoder, err := zstd.NewReader(bytes.NewReader(data), zstd.WithDecoderMaxWindow(maxZstdWindow))
 	if err != nil {
 		logger.Warn("probe", "zstd 解压初始化失败，使用原始响应体",
 			"provider", provider, "service", service, "channel", channel, "model", model, "error", err)
