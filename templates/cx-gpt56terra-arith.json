@@ -1,7 +1,7 @@
 {
 	"self_serve_visible": false,
 	"self_serve_label": "GPT-5.6 Terra",
-	"_comment": "订阅态形态（2026-09-16 转正），headers 与 body 与 `cx-gpt-arith` **逐字节相同**、模型靠 {{MODEL}} 占位符适配。**形态依据、5 处有意改动、占位符选择理由、已知风险一律见 `cx-gpt-arith` 的 _comment，别在本文件复述**；改动必须族内全员同步。\n\n---\n\n2026-12-29 起不对外可选：OpenAI 2026-12-23 起把 gpt-5.6-terra 从 ChatGPT 登录的 Codex 下架，新申请改选 `cx-gpt61terra-arith`。已挂在本模板上的通道不受影响。",
+	"_comment": "订阅态形态（2026-09-16 转正），headers 与 body 与 `cx-gpt-arith` **逐字节相同**、模型靠 {{MODEL}} 占位符适配。**形态依据、有意改动、占位符选择理由、已知风险一律见 `cx-gpt-arith` 的 _comment，别在本文件复述**；改动必须族内全员同步。\n\n---\n\n2026-12-29 起不对外可选：OpenAI 2026-12-23 起把 gpt-5.6-terra 从 ChatGPT 登录的 Codex 下架，新申请改选 `cx-gpt61terra-arith`。已挂在本模板上的通道不受影响。",
 	"model": "GPT-5.6-Terra",
 	"request_model": "gpt-5.6-terra",
 	"model_vendor": "openai",
@@ -15,12 +15,15 @@
 		"originator": "codex_exec",
 		"session-id": "{{SESSION_UUID_V7}}",
 		"thread-id": "{{SESSION_UUID_V7}}",
-		"user-agent": "codex_exec/0.159.2 (Ubuntu 22.4.0; x86_64) VTE/6800 (codex_exec; 0.159.2)",
-		"version": "0.159.2",
+		"user-agent": "codex_exec/0.180.0 (Ubuntu 22.4.0; x86_64) VTE/6800 (codex_exec; 0.180.0)",
+		"version": "0.180.0",
 		"x-client-request-id": "{{SESSION_UUID_V7}}",
 		"x-codex-beta-features": "remote_compaction_v2",
+		"x-codex-exclude": "tools",
+		"x-codex-exclude-stream-fields": "delta.sequence_number,reasoning.added.encrypted_content",
+		"x-codex-installation-id": "{{STABLE_UUID}}",
 		"x-codex-routing-hint": "model={{MODEL}}",
-		"x-codex-turn-metadata": "{\"installation_id\":\"{{STABLE_UUID}}\",\"session_id\":\"{{SESSION_UUID_V7}}\",\"thread_id\":\"{{SESSION_UUID_V7}}\",\"agent_name\":\"/root\",\"turn_id\":\"{{RAND_UUID_V7_2}}\",\"window_id\":\"{{SESSION_UUID_V7}}:0\",\"window_number\":0,\"context_window_id\":\"{{SESSION_UUID_V7}}\",\"request_kind\":\"turn\",\"root_turn_id\":\"{{RAND_UUID_V7_2}}\",\"thread_source\":\"user\",\"turn_trigger\":\"exec\",\"sandbox\":\"seccomp\",\"sandbox_mode\":\"read-only\",\"auto_review_enabled\":false,\"node_repl_auto_review_required\":false,\"node_repl_disabled\":false,\"turn_started_at_unix_ms\":{{UNIX_MS}},\"analytics_enabled\":true,\"model\":\"{{MODEL}}\",\"reasoning_effort\":\"low\"}",
+		"x-codex-turn-metadata": "{\"installation_id\":\"{{STABLE_UUID}}\",\"session_id\":\"{{SESSION_UUID_V7}}\",\"thread_id\":\"{{SESSION_UUID_V7}}\",\"agent_name\":\"/root\",\"turn_id\":\"{{RAND_UUID_V7_2}}\",\"window_id\":\"{{SESSION_UUID_V7}}:0\",\"window_number\":0,\"context_window_id\":\"{{SESSION_UUID_V7}}\",\"request_kind\":\"turn\",\"history_initialization\":\"new\",\"root_turn_id\":\"{{RAND_UUID_V7_2}}\",\"thread_source\":\"user\",\"turn_trigger\":\"exec\",\"sandbox\":\"seccomp\",\"sandbox_mode\":\"read-only\",\"auto_review_enabled\":false,\"node_repl_auto_review_required\":false,\"node_repl_disabled\":false,\"turn_started_at_unix_ms\":{{UNIX_MS}},\"analytics_enabled\":true,\"model\":\"{{MODEL}}\",\"reasoning_effort\":\"low\"}",
 		"x-codex-window-id": "{{SESSION_UUID_V7}}:0"
 	},
 	"body": {

@@ -1,6 +1,8 @@
 package config
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,6 +39,7 @@ var cxGPTWireDerivedTemplates = []string{
 	"cx-gpt56terra-arith.json",
 	"cx-gpt61sol-arith.json",
 	"cx-gpt61terra-arith.json",
+	"cx-gpt62sol-arith.json",
 	"cx-gpt6astra-arith.json",
 	"cx-gpt6luna-arith.json",
 	"cx-gpt6sol-arith.json",
@@ -84,9 +87,16 @@ var cxGPTWireRequiredHeaderMarkers = []string{
 	`\"analytics_enabled\":true`,
 	`\"model\":\"{{MODEL}}\"`,
 	`\"reasoning_effort\":\"low\"`,
+	// codex-cli 0.180.0 起必带的三个头和一个 metadata 字段（2026-12-29 对照 0.159.2 重抓得出），
+	// 钉在这里的理由同上。安装编号在头里和 metadata 里是同一个值（真抓包的关系），两处都要钉。
+	`"x-codex-exclude": "tools"`,
+	`"x-codex-exclude-stream-fields": "delta.sequence_number,reasoning.added.encrypted_content"`,
+	`"x-codex-installation-id": "{{STABLE_UUID}}"`,
+	`\"installation_id\":\"{{STABLE_UUID}}\"`,
+	`\"history_initialization\":\"new\"`,
 }
 
-// cxGPTWireForbiddenHeaderMarkers 钉死「订阅态抓包里没有的东西不许回来」。
+// cxGPTWireForbiddenHeaderMarkers 钉死「不许回来的东西」：订阅态抓包里没有的，和刻意不照抄的。
 // `openai-beta` 是旧平台态形态的头，2026-09-16 随订阅态一并删除；它悄悄回来
 // 意味着有人把某份模板 revert 回了平台态，而那正是本守卫要抓的分裂。
 var cxGPTWireForbiddenHeaderMarkers = []string{
@@ -98,6 +108,9 @@ var cxGPTWireForbiddenHeaderMarkers = []string{
 	`"thread-id": "{{RAND_UUID_V7}}"`,
 	// 请求编号退回每请求随机 = 重新与 thread-id 对不上，校验会话元数据的网关会拒收（探针假红）。
 	`"x-client-request-id": "{{RAND_UUID_V7}}"`,
+	// 真客户端发 accept-encoding: zstd,gzip，模板刻意不发：写上它，Go 就不再自动解压，
+	// 探针拿压缩后的字节去找答案，中转商一压缩就恒红。
+	"accept-encoding",
 }
 
 var cxGPTWireRequiredBodyMarkers = []string{
@@ -185,15 +198,29 @@ func assertCxGPTWireShape(t *testing.T, name, headers, body string) {
 				name, marker)
 		}
 	}
+	// 头名不分大小写，写成 Accept-Encoding 同样算数。
+	lowerHeaders := strings.ToLower(headers)
 	for _, marker := range cxGPTWireForbiddenHeaderMarkers {
-		if strings.Contains(headers, marker) {
-			t.Errorf("%s 的 headers 出现了平台态残留 %q——有人把它 revert 回旧形态了", name, marker)
+		if strings.Contains(lowerHeaders, strings.ToLower(marker)) {
+			t.Errorf("%s 的 headers 出现了不该有的 %q，理由见 cxGPTWireForbiddenHeaderMarkers 的注释", name, marker)
 		}
 	}
 	for _, marker := range cxGPTWireRequiredBodyMarkers {
 		if !strings.Contains(body, marker) {
 			t.Errorf("%s 的 body 缺少必需标记 %s", name, marker)
 		}
+	}
+
+	// 客户端版本在 version 头和 UA 里一共写了三处，升版本时漏改一处，请求就自相矛盾。
+	// 只比三处是否一致，不钉具体版本号：版本号该是多少由抓包定，写死在这里只会多一处要改的地方。
+	var parsed map[string]string
+	if err := json.Unmarshal([]byte(headers), &parsed); err != nil {
+		t.Fatalf("%s 的 headers 不是字符串到字符串的 JSON 对象: %v", name, err)
+	}
+	version, ua := parsed["version"], parsed["user-agent"]
+	if version == "" || !strings.HasPrefix(ua, fmt.Sprintf("codex_exec/%s (", version)) ||
+		!strings.HasSuffix(ua, fmt.Sprintf("(codex_exec; %s)", version)) {
+		t.Errorf("%s 的客户端版本三处不一致：version=%q，user-agent=%q", name, version, ua)
 	}
 }
 

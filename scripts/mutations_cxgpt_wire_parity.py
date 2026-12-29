@@ -22,6 +22,13 @@ TERRA = "templates/cx-gpt56terra-arith.json"
 ASTRA = "templates/cx-gpt6astra-arith.json"
 GUARD = "internal/config/template_cxgpt_wire_parity_test.go"
 
+# 全族一起改：逐字节比对照样通过，只有钉在守卫里的标记能发现。
+FAMILY = [f"templates/{name}.json" for name in (
+    "cx-gpt-arith", "cx-gpt56-arith", "cx-gpt56luna-arith", "cx-gpt56terra-arith",
+    "cx-gpt61sol-arith", "cx-gpt61terra-arith", "cx-gpt62sol-arith",
+    "cx-gpt6astra-arith", "cx-gpt6luna-arith", "cx-gpt6sol-arith",
+)]
+
 MUTATIONS = [
     # ① 最真实的失败形态：改了源的一个身份头，忘了同步其余成员。
     ("改源的 x-codex-beta-features 而不同步派生（改一份漏其余）",
@@ -33,8 +40,8 @@ MUTATIONS = [
     # ② 升 CLI 版本只改了一份——UA 与 version 必须同族同步，这是最可能发生的一次漂移。
     ("只把 terra 的 version 抬到新版（族内客户端版本分裂）",
      TERRA,
-     '"version": "0.159.2"',
-     '"version": "0.160.0"',
+     '"version": "0.180.0"',
+     '"version": "0.181.0"',
      SELECTORS),
 
     # ③ body 的空白也上 wire——最隐蔽的一类漂移，unmarshal 后比结构完全看不见。
@@ -87,6 +94,77 @@ MUTATIONS = [
     ("从订阅态族名单里摘掉 terra（模拟新增模板漏登记）",
      GUARD,
      '\t"cx-gpt56terra-arith.json",\n',
+     '',
+     SELECTORS),
+
+    # ⑪ 升版本漏改一处：version 头抬了，UA 没抬。逐字节比对看不见，请求自相矛盾。
+    ("全族只抬 version 头、UA 留在旧版",
+     FAMILY,
+     '"version": "0.180.0"',
+     '"version": "0.181.0"',
+     SELECTORS),
+
+    ("全族只抬 UA 前半截的版本",
+     FAMILY,
+     '"user-agent": "codex_exec/0.180.0 (',
+     '"user-agent": "codex_exec/0.181.0 (',
+     SELECTORS),
+
+    # ⑫ 0.180.0 必带的字段被全族一起删掉（或改错值）。
+    ("全族删掉 x-codex-exclude",
+     FAMILY,
+     '\t\t"x-codex-exclude": "tools",\n',
+     '',
+     SELECTORS),
+
+    ("全族把 x-codex-exclude 写成续接轮的值",
+     FAMILY,
+     '"x-codex-exclude": "tools"',
+     '"x-codex-exclude": "tools,usage.attribution"',
+     SELECTORS),
+
+    ("全族删掉 x-codex-exclude-stream-fields",
+     FAMILY,
+     '\t\t"x-codex-exclude-stream-fields": "delta.sequence_number,reasoning.added.encrypted_content",\n',
+     '',
+     SELECTORS),
+
+    ("全族的安装编号头与 metadata 里的不是同一个值",
+     FAMILY,
+     '"x-codex-installation-id": "{{STABLE_UUID}}"',
+     '"x-codex-installation-id": "{{STABLE_UUID2}}"',
+     SELECTORS),
+
+    ("全族 metadata 里的安装编号换成另一个值",
+     FAMILY,
+     '\\"installation_id\\":\\"{{STABLE_UUID}}\\"',
+     '\\"installation_id\\":\\"{{STABLE_UUID2}}\\"',
+     SELECTORS),
+
+    ("全族删掉 history_initialization",
+     FAMILY,
+     '\\"history_initialization\\":\\"new\\",',
+     '',
+     SELECTORS),
+
+    # ⑬ 照抓包把 accept-encoding 补上：Go 不再自动解压，中转商一压缩探针就恒红。
+    #    故意用大写写法：头名不分大小写，守卫也不能分。
+    ("全族补上 accept-encoding",
+     FAMILY,
+     '"accept": "text/event-stream",',
+     '"accept": "text/event-stream",\n\t\t"Accept-Encoding": "zstd,gzip",',
+     SELECTORS),
+
+    # ⑭ 0.159.2 那一轮的四个字段，当时只在仓库外手工验过全族删除，补进清单。
+    ("全族删掉 turn_trigger",
+     FAMILY,
+     '\\"turn_trigger\\":\\"exec\\",',
+     '',
+     SELECTORS),
+
+    ("全族删掉 reasoning_effort",
+     FAMILY,
+     ',\\"reasoning_effort\\":\\"low\\"',
      '',
      SELECTORS),
 
