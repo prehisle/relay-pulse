@@ -60,16 +60,21 @@ export function resolveDefaultSelection(
 }
 
 /**
- * 当前选择在目录里是否仍然成立。service 改了、后端下线了某个模型、或旧草稿里存着已不开放的
- * 选项时都会返回 false，调用方据此回落到默认选择。
+ * 把表单里的选择对到现在的目录上；已经对得上就返回 null，调用方什么都不用做。
+ *
+ * 模型还在目录里就留着它、模板以目录为准，不在了才回落默认：换了 service、后端下线了某个
+ * 模型、从草稿恢复，都会让这两项和目录脱节。两项必须一起看——只看模型的话，草稿恢复后
+ * 模型显示已选、模板却是空的，测试按钮会一直灰着（2026-12-29 之前就是这样）。
  */
-export function isSelectionValid(
+export function reconcileSelection(
   meta: OnboardingMeta | null,
   serviceType: string,
-  modelKey: string,
-): boolean {
-  if (!modelKey) return false;
-  return findModelOption(modelOptionsFor(meta, serviceType), modelKey) !== undefined;
+  current: ModelSelection,
+): ModelSelection | null {
+  const option = findModelOption(modelOptionsFor(meta, serviceType), current.modelKey);
+  const next = option ? selectionFromOption(option) : resolveDefaultSelection(meta, serviceType);
+  if (!next) return null;
+  return next.modelKey === current.modelKey && next.testVariant === current.testVariant ? null : next;
 }
 
 /** 确认页/摘要里展示的模型名。 */

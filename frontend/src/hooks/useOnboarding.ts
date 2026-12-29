@@ -29,9 +29,6 @@ function loadDraft(): Partial<OnboardingFormData> {
       if (typeof parsed.channelSource !== 'string' || !/^[a-z0-9]{2,5}$/.test(parsed.channelSource)) {
         delete parsed.channelSource;
       }
-      // 表单从「选模板」改成「选厂商→选模型」后，旧草稿里的 testVariant 可能指向一个已不
-      // 对外开放的模板；模型选择状态也不存在。一律丢弃，让第二步按目录重新解析默认值。
-      delete parsed.testVariant;
       return parsed as Partial<OnboardingFormData>;
     }
   } catch { /* ignore */ }

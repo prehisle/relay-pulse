@@ -5,9 +5,8 @@ import type { LucideIcon } from 'lucide-react';
 import type { OnboardingFormData, OnboardingMeta, OnboardingTestResult } from '../../types/onboarding';
 import { inputClass, selectClass, labelClass, hintClass, primaryButtonClass, secondaryButtonClass } from './controls';
 import {
-  isSelectionValid,
   modelOptionsFor,
-  resolveDefaultSelection,
+  reconcileSelection,
   selectionFromOption,
   type ModelSelection,
 } from './modelSelection';
@@ -137,10 +136,12 @@ export function ConnectionTestStep({
       formData.baseUrl.trim().length > 0 &&
       formData.apiKey.trim().length > 0 &&
       filteredTestTypes.length > 0 &&
-      formData.testVariant.length > 0 &&
+      // 只测目录里现在有的：目录空了、或选择还没对齐时，旧草稿里的模板不能拿去测
+      selectedOption !== undefined &&
+      selectedOption.template === formData.testVariant &&
       !isTesting
     );
-  }, [formData.baseUrl, formData.apiKey, formData.testVariant,
+  }, [formData.baseUrl, formData.apiKey, formData.testVariant, selectedOption,
       filteredTestTypes.length, isTesting]);
 
   const testPassed = useMemo(() => {
@@ -159,18 +160,14 @@ export function ConnectionTestStep({
     }
   }, [filteredTestTypes, formData.serviceType, formData.testType, updateField]);
 
-  /**
-   * 模型选择失效时回落到默认。
-   *
-   * 会失效的情形：换了服务类型（模型目录按 service 分组）、旧草稿里存着一个已下线的模型、
-   * 后端把某个模型标成了不开放自助。留着一个不存在的选择，用户会带着空模板去测。
-   */
+  /** 选择与目录脱节时对齐：换了服务类型、模型已下线、从草稿恢复 */
   useEffect(() => {
-    if (!meta) return;
-    if (isSelectionValid(meta, formData.serviceType, formData.modelKey)) return;
-    const fallback = resolveDefaultSelection(meta, formData.serviceType);
-    if (fallback) applyModelSelection(fallback);
-  }, [meta, formData.serviceType, formData.modelKey, applyModelSelection]);
+    const next = reconcileSelection(meta, formData.serviceType, {
+      modelKey: formData.modelKey,
+      testVariant: formData.testVariant,
+    });
+    if (next) applyModelSelection(next);
+  }, [meta, formData.serviceType, formData.modelKey, formData.testVariant, applyModelSelection]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { ModelOption, OnboardingMeta } from '../../types/onboarding';
 import {
   describeModelSelection,
-  isSelectionValid,
+  reconcileSelection,
   resolveDefaultSelection,
   selectionFromOption,
 } from './modelSelection';
@@ -63,15 +63,28 @@ describe('resolveDefaultSelection', () => {
   });
 });
 
-describe('isSelectionValid', () => {
-  it('目录里存在的 key 有效，换 service 后失效', () => {
-    expect(isSelectionValid(meta, 'cc', 'cc-haiku-arith')).toBe(true);
-    expect(isSelectionValid(meta, 'gm', 'cc-haiku-arith')).toBe(false);
+describe('reconcileSelection', () => {
+  const picked = { modelKey: 'cc-opus-arith', testVariant: 'cc-opus-arith' };
+  const fallback = { modelKey: 'cc-haiku-arith', testVariant: 'cc-haiku-arith' };
+
+  it('与目录一致时不用动', () => {
+    expect(reconcileSelection(meta, 'cc', picked)).toBeNull();
   });
 
-  it('空 key 与已下线的 key 一律失效', () => {
-    expect(isSelectionValid(meta, 'cc', '')).toBe(false);
-    expect(isSelectionValid(meta, 'cc', 'cc-retired')).toBe(false);
+  it('模型还在、模板缺了或变了：留住用户选的模型，模板以目录为准', () => {
+    // 模板空着就是从旧草稿恢复的样子。回落到默认也能让按钮亮起来，但那会悄悄换掉用户选的模型。
+    expect(reconcileSelection(meta, 'cc', { ...picked, testVariant: '' })).toEqual(picked);
+    expect(reconcileSelection(meta, 'cc', { ...picked, testVariant: 'cc-retired' })).toEqual(picked);
+  });
+
+  it('没选过、或选的模型已下线：回落默认', () => {
+    expect(reconcileSelection(meta, 'cc', { modelKey: '', testVariant: '' })).toEqual(fallback);
+    expect(reconcileSelection(meta, 'cc', { modelKey: 'cc-retired', testVariant: 'cc-retired' })).toEqual(fallback);
+  });
+
+  it('目录还没到、或这条 service 没有可选模型：不动', () => {
+    expect(reconcileSelection(null, 'cc', picked)).toBeNull();
+    expect(reconcileSelection(meta, 'gm', picked)).toBeNull();
   });
 });
 
