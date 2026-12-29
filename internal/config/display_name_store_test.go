@@ -195,3 +195,62 @@ func TestCreate_FileWithoutSinglePSCDoesNotBlockWrite(t *testing.T) {
 		t.Fatalf("推不出唯一 PSC 的文件不应堵住无关写入：%v", err)
 	}
 }
+
+// 同一家的两条通道，服务商展示名写法不同（线上实例：NoMissAPI 的「NoMiss API」与「NoMiss」）。
+// rpdiag 会按网址认出是同一家，所以通道展示名照样不能重。
+
+func TestCreate_RejectsChannelNameTakenUnderAnotherSpellingOfTheProvider(t *testing.T) {
+	for _, slug := range []string{"nomissapi", "NoMissAPI"} {
+		t.Run(slug, func(t *testing.T) {
+			store, configDir := newTestStore(t)
+			writeTestMonitorFile(t, configDir, "nomissapi--cc--m-mix-main", namedMonitorYAML("nomissapi", "m-mix-main", "NoMiss API", "M-"))
+
+			err := store.Create(namedMonitorFile(slug, "m-mix-main-2", "NoMiss", "M-"))
+
+			requireDisplayNameConflict(t, err)
+			for _, want := range []string{"nomissapi/cc/M-", "m-mix-main-2", "nomissapi--cc--m-mix-main.yaml"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("错误信息应写明是哪两条通道，缺 %q：%q", want, err.Error())
+				}
+			}
+		})
+	}
+}
+
+func TestCreate_AnotherProviderMayUseTheSameChannelName(t *testing.T) {
+	store, configDir := newTestStore(t)
+	writeTestMonitorFile(t, configDir, "nomissapi--cc--m-mix-main", namedMonitorYAML("nomissapi", "m-mix-main", "NoMiss API", "M-"))
+
+	if err := store.Create(namedMonitorFile("vankit", "m-mix-main", "VanKit", "M-")); err != nil {
+		t.Fatalf("别家的通道可以叫同一个名字：%v", err)
+	}
+}
+
+// 停用的通道不送检，不挡新通道；它的子行自己没写 disabled，跟父行走。重新启用时名字已被占，要拒。
+func TestDisabledChannelFreesItsNameUnderAnotherSpellingUntilReenabled(t *testing.T) {
+	store, configDir := newTestStore(t)
+	writeTestMonitorFile(t, configDir, "9527code--cc--o-max", namedMonitorYAML("9527code", "o-max", "9527code", "O-Max",
+		"    model: opus", "    disabled: true", "  - parent: 9527code/cc/o-max", "    model: sonnet"))
+
+	if err := store.Create(namedMonitorFile("9527code", "o-max-claude", "9527Code", "O-Max")); err != nil {
+		t.Fatalf("停用的旧通道不应挡住新通道：%v", err)
+	}
+
+	old, err := store.Get("9527code--cc--o-max")
+	if err != nil || old == nil {
+		t.Fatalf("读旧通道失败：%v", err)
+	}
+	old.Monitors[0].Disabled = false
+	requireDisplayNameConflict(t, store.Update("9527code--cc--o-max", old, old.Metadata.Revision))
+}
+
+// 只在写入前拦。线上既有的重名若让 loader 拒载，容器重启就起不来。
+func TestLoaderAcceptsChannelNameTakenUnderAnotherSpellingOfTheProvider(t *testing.T) {
+	cfg := &AppConfig{Monitors: []ServiceConfig{
+		{Provider: "nomissapi", Service: "cc", Channel: "m-mix-main", ProviderName: "NoMiss API", ChannelName: "M-", Model: "m1"},
+		{Provider: "nomissapi", Service: "cc", Channel: "m-mix-main-2", ProviderName: "NoMiss", ChannelName: "M-", Model: "m1"},
+	}}
+	if err := cfg.validateMonitorDisplayKeyUniqueness(); err != nil {
+		t.Fatalf("loader 不应拒绝既有的重名：%v", err)
+	}
+}

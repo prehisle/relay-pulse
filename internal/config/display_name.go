@@ -13,6 +13,10 @@ import (
 // slug 不同、展示名相同的通道在 rpdiag 会撞成同一行，后来那条永远采不到。loader 在加载时
 // 拒绝这种配置（validateMonitorDisplayKeyUniqueness），monitors.d 写路径在落盘前拒绝
 // （MonitorStore.checkDisplayNameConflict），两处共用下面的判定口径。
+//
+// 写路径另外多查一条：同一服务商（provider slug）的两条在测通道不许同名，哪怕服务商展示名
+// 写法不同（「NoMiss API」与「NoMiss」）——rpdiag 按展示名找不到服务商时会按网址认出是同一家。
+// loader 不查这一条，免得线上既有的重名让整份配置起不来。
 
 // DisplayNameConflictError 表示一组展示名同时属于两条不同的通道。
 // 独立类型：monitors.d 写路径据此拒绝落盘，api 层用 errors.As 映射成 409。
@@ -180,20 +184,51 @@ func resolveDisplayInheritance(rows []displayRow) {
 		if child.monitor.ChannelName == "" {
 			child.monitor.ChannelName = parent.monitor.ChannelName
 		}
+		child.monitor.Disabled = child.monitor.Disabled || parent.monitor.Disabled
 		child.affected = child.affected || parent.affected
 		child.resolved = true
 	}
 }
 
-// firstAffectedDisplayConflict 先登记受影响的行（它们之间的冲突也在这一步报出），
-// 再拿其余行去比；其余行之间的既有冲突不报告。
+// displayKeyOf 按一种口径给监测行取键；ok=false 表示这条行不参与该口径。
+type displayKeyOf func(displayRow) (key displayKey, owner displayOwner, ok bool)
+
+// byDisplayName 与 loader 同口径：三个展示字段整组相同。停用的通道也占着名字，
+// 否则重新启用的那次热更新会被 loader 拒掉。
+func byDisplayName(r displayRow) (displayKey, displayOwner, bool) {
+	key, owner := displayIdentity(r.monitor, r.where)
+	return key, owner, true
+}
+
+// byProviderSlug 不看服务商展示名怎么写，只看是不是同一家。停用的通道不送检，不占名字；
+// 重新启用也是一次写入，会再查。
+func byProviderSlug(r displayRow) (displayKey, displayOwner, bool) {
+	key, owner := displayIdentity(r.monitor, r.where)
+	key.provider = strings.ToLower(strings.TrimSpace(r.monitor.Provider))
+	return key, owner, !r.monitor.Disabled
+}
+
 func firstAffectedDisplayConflict(rows []displayRow) error {
+	for _, keyOf := range []displayKeyOf{byDisplayName, byProviderSlug} {
+		if err := firstAffectedConflict(rows, keyOf); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// firstAffectedConflict 先登记受影响的行（它们之间的冲突也在这一步报出），
+// 再拿其余行去比；其余行之间的既有冲突不报告。
+func firstAffectedConflict(rows []displayRow, keyOf displayKeyOf) error {
 	seen := make(map[displayKey]displayOwner)
 	for _, r := range rows {
 		if !r.resolved || !r.affected {
 			continue
 		}
-		key, cur := displayIdentity(r.monitor, r.where)
+		key, cur, ok := keyOf(r)
+		if !ok {
+			continue
+		}
 		prev, exists := seen[key]
 		if !exists {
 			seen[key] = cur
@@ -207,7 +242,10 @@ func firstAffectedDisplayConflict(rows []displayRow) error {
 		if !r.resolved || r.affected {
 			continue
 		}
-		key, cur := displayIdentity(r.monitor, r.where)
+		key, cur, ok := keyOf(r)
+		if !ok {
+			continue
+		}
 		if prev, exists := seen[key]; exists {
 			if err := key.conflict(prev, cur); err != nil {
 				return err
