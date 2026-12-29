@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -22,14 +23,7 @@ import (
 // 跑在两套形态上，而那时任何跨模型的可用率比较都不再可比。本测试就是那个报错。
 //
 // 形态依据与改动纪律写在 cx-gpt-arith 的 `_comment` 里（族内单一真相源）。
-const (
-	cxGPTWireSourceTemplate = "cx-gpt-arith.json"
-
-	// cxGPTWireMinHeadersBytes / cxGPTWireMinBodyBytes 防「块提取返回空串或半截 →
-	// 比较恒真 → 守卫真空通过」。取值是当前实际长度的一半有余，不贴着写。
-	cxGPTWireMinHeadersBytes = 600
-	cxGPTWireMinBodyBytes    = 300
-)
+const cxGPTWireSourceTemplate = "cx-gpt-arith.json"
 
 // cxGPTWireDerivedTemplates 是源之外的族成员。新增订阅态模板必须登记在这里，
 // 漏登记会被 TestCxGPTFamilyMembersAreAllClassified 抓住。
@@ -56,61 +50,67 @@ var cxGPTPlatformEraTemplates = []string{
 	"cx-gpt54-arith.json",
 }
 
-// cxGPTWireRequiredHeaderMarkers 是订阅态身份头的存在性断言。
+// 下面三张表钉住「订阅态」这件事本身：没有它们，把全族的 headers 一起换成 `{}` 也能通过「逐字节相同」。
 //
-// 这几条是**非真空保障的核心**：没有它们，把全族的 headers 全部替换成 `{}` 也能让
-// 「逐字节相同」通过。它们同时钉住了「订阅态」这件事本身的语义——真 codex CLI 发的是
-// originator + 整包 turn metadata，缺了就不再是我们 A/B 验证过的那个形态。
-var cxGPTWireRequiredHeaderMarkers = []string{
-	`"originator": "codex_exec"`,
-	`"x-codex-turn-metadata"`,
-	`"chatgpt-account-id": "{{STABLE_UUID2}}"`,
-	`{{UNIX_MS}}`,
+// 比的是**解码后**的值，不是文件里的字样。生产发出去的就是解码后的值，而同一个键写两遍、
+// 头名大小写不同、转义写法，都能让文件里看着有、实际发出去的却是另一个。
+
+// cxGPTWireHeaders 是必须带的请求头和取值（头名小写）。取自真 codex exec 抓包，版本号不钉在这里，
+// 见 assertCxGPTWireShape。
+var cxGPTWireHeaders = map[string]string{
+	"originator":         "codex_exec",
+	"chatgpt-account-id": "{{STABLE_UUID2}}",
 	// 会话级字段同组同值（理由见 cx-gpt-arith 的 _comment 与 identity.DeriveSessionUUIDv7）。
-	// x-client-request-id 也在这一组：codex 源码把 thread_id 原样写进这个头。2026-09-21 曾按
-	// claude-cli 的规律拆成每请求随机，有网关据此判「会话标识冲突」拒收，2026-12-29 改回。
-	`"session-id": "{{SESSION_UUID_V7}}"`,
-	`"thread-id": "{{SESSION_UUID_V7}}"`,
-	`"x-codex-window-id": "{{SESSION_UUID_V7}}:0"`,
-	`\"session_id\":\"{{SESSION_UUID_V7}}\"`,
-	`\"thread_id\":\"{{SESSION_UUID_V7}}\"`,
-	`\"window_id\":\"{{SESSION_UUID_V7}}:0\"`,
-	`\"context_window_id\":\"{{SESSION_UUID_V7}}\"`,
-	`"x-client-request-id": "{{SESSION_UUID_V7}}"`,
-	// 轮次级独立成组：turn 与 root-turn 同值、但与会话组不同（真抓包的关系）。
-	`\"turn_id\":\"{{RAND_UUID_V7_2}}\"`,
-	`\"root_turn_id\":\"{{RAND_UUID_V7_2}}\"`,
-	// codex-cli 0.159.2 起 turn metadata 必带的四个字段（2026-09-30 对照 0.155.1 重抓得出）。
-	// 版本串报 0.159.2 却缺它们＝自相矛盾的形态；全族一起删掉时「逐字节相同」照样通过，
-	// 只能靠这里钉。reasoning_effort 必须与 body 的 reasoning.effort 同值，见下方 body 标记。
-	`\"turn_trigger\":\"exec\"`,
-	`\"analytics_enabled\":true`,
-	`\"model\":\"{{MODEL}}\"`,
-	`\"reasoning_effort\":\"low\"`,
-	// codex-cli 0.180.0 起必带的三个头和一个 metadata 字段（2026-12-29 对照 0.159.2 重抓得出），
-	// 钉在这里的理由同上。安装编号在头里和 metadata 里是同一个值（真抓包的关系），两处都要钉。
-	`"x-codex-exclude": "tools"`,
-	`"x-codex-exclude-stream-fields": "delta.sequence_number,reasoning.added.encrypted_content"`,
-	`"x-codex-installation-id": "{{STABLE_UUID}}"`,
-	`\"installation_id\":\"{{STABLE_UUID}}\"`,
-	`\"history_initialization\":\"new\"`,
+	// 退回每请求随机不会有任何症状，只会让上游重新看到 288 会话/天/行。
+	"session-id":        "{{SESSION_UUID_V7}}",
+	"thread-id":         "{{SESSION_UUID_V7}}",
+	"x-codex-window-id": "{{SESSION_UUID_V7}}:0",
+	// 也在会话组里：codex 源码把 thread_id 原样写进这个头。2026-09-21 曾按 claude-cli 的规律拆成
+	// 每请求随机，有网关据此判「会话标识冲突」拒收，2026-12-29 改回。
+	"x-client-request-id":   "{{SESSION_UUID_V7}}",
+	"x-codex-beta-features": "remote_compaction_v2",
+	"x-codex-routing-hint":  "model={{MODEL}}",
+	// codex-cli 0.180.0 起必带的三个（2026-12-29 对照 0.159.2 重抓得出）。安装编号与 metadata 里的同值。
+	"x-codex-exclude":               "tools",
+	"x-codex-exclude-stream-fields": "delta.sequence_number,reasoning.added.encrypted_content",
+	"x-codex-installation-id":       "{{STABLE_UUID}}",
 }
 
-// cxGPTWireForbiddenHeaderMarkers 钉死「不许回来的东西」：订阅态抓包里没有的，和刻意不照抄的。
-// `openai-beta` 是旧平台态形态的头，2026-09-16 随订阅态一并删除；它悄悄回来
-// 意味着有人把某份模板 revert 回了平台态，而那正是本守卫要抓的分裂。
-var cxGPTWireForbiddenHeaderMarkers = []string{
-	"openai-beta",
-	"Codex-CLI/1.0",
-	// 会话级字段退回每请求随机 = revert 掉 2026-09-21 那次改动。它不会有任何运行时
-	// 症状（请求照发、探针照绿），只会让上游重新看到 288 会话/天/行。
-	`"session-id": "{{RAND_UUID_V7}}"`,
-	`"thread-id": "{{RAND_UUID_V7}}"`,
-	// 请求编号退回每请求随机 = 重新与 thread-id 对不上，校验会话元数据的网关会拒收（探针假红）。
-	`"x-client-request-id": "{{RAND_UUID_V7}}"`,
-	// 真客户端发 accept-encoding: zstd,gzip，模板刻意不发：写上它，Go 就不再自动解压，
-	// 探针拿压缩后的字节去找答案，中转商一压缩就恒红。
-	"accept-encoding",
+// cxGPTWireForbiddenHeaders 是不许出现的请求头，值是理由。
+var cxGPTWireForbiddenHeaders = map[string]string{
+	"openai-beta":     "这是旧平台态形态的头，2026-09-16 随订阅态删掉了；它回来说明有人把模板 revert 回了平台态",
+	"accept-encoding": "真客户端会发，模板刻意不发，理由见 cx-gpt-arith 的 _comment",
+}
+
+// cxGPTWireTurnMetadata 是 x-codex-turn-metadata 里必须有的字段。缺了某版 CLI 必发的字段、
+// 却报着那一版的版本号，本身就是破绽。
+var cxGPTWireTurnMetadata = map[string]any{
+	"installation_id":   "{{STABLE_UUID}}",
+	"session_id":        "{{SESSION_UUID_V7}}",
+	"thread_id":         "{{SESSION_UUID_V7}}",
+	"window_id":         "{{SESSION_UUID_V7}}:0",
+	"context_window_id": "{{SESSION_UUID_V7}}",
+	// 轮次级独立成组：turn 与 root-turn 同值、但与会话组不同（真抓包的关系）。
+	"turn_id":      "{{RAND_UUID_V7_2}}",
+	"root_turn_id": "{{RAND_UUID_V7_2}}",
+	// {{UNIX_MS}} 换成的那个数。占位符带上引号就成了字符串，写死一个数就不是它，都会在这里红。
+	"turn_started_at_unix_ms": 1798525442123.0,
+	// 0.159.2 起多出来的四个（2026-09-30 对照 0.155.1 重抓得出）。
+	// reasoning_effort 必须与 body 的 reasoning.effort 同值，见下方 body 标记。
+	"turn_trigger":      "exec",
+	"analytics_enabled": true,
+	"model":             "{{MODEL}}",
+	"reasoning_effort":  "low",
+	// 0.180.0 起多出来的一个。
+	"history_initialization": "new",
+}
+
+var cxGPTPlaceholder = regexp.MustCompile(`\{\{([A-Z0-9_]+)\}\}`)
+
+// fillCxGPTPlaceholders 把占位符换成一眼看得出的值。metadata 要先换再解析，和生产同一个次序：
+// 生产只在头的原文里找占位符，写成转义形式的它不认识，会原样发出去。
+func fillCxGPTPlaceholders(s string) string {
+	return cxGPTPlaceholder.ReplaceAllString(strings.ReplaceAll(s, "{{UNIX_MS}}", "1798525442123"), "<$1>")
 }
 
 var cxGPTWireRequiredBodyMarkers = []string{
@@ -179,48 +179,65 @@ func readCxGPTTemplate(t *testing.T, dir, name string) string {
 	return string(raw)
 }
 
-// assertCxGPTWireShape 检查一份模板的 wire 形态确实是订阅态、且块长度不是空壳。
+// assertCxGPTWireShape 检查一份模板发出去的确实是订阅态形态。
 // 这是「逐字节相同」之外的第二道闸：相同但都错，仍然是错。
 func assertCxGPTWireShape(t *testing.T, name, headers, body string) {
 	t.Helper()
 
-	if len(headers) < cxGPTWireMinHeadersBytes {
-		t.Errorf("%s 的 headers 只有 %d 字节（期望至少 %d）——块提取可能没真正跑起来，或形态被掏空",
-			name, len(headers), cxGPTWireMinHeadersBytes)
+	var declared map[string]string
+	if err := json.Unmarshal([]byte(headers), &declared); err != nil {
+		t.Fatalf("%s 的 headers 不是字符串到字符串的 JSON 对象: %v", name, err)
 	}
-	if len(body) < cxGPTWireMinBodyBytes {
-		t.Errorf("%s 的 body 只有 %d 字节（期望至少 %d）——块提取可能没真正跑起来，或形态被掏空",
-			name, len(body), cxGPTWireMinBodyBytes)
+	sent := make(map[string]string, len(declared))
+	for key, value := range declared {
+		header := strings.ToLower(key)
+		if _, dup := sent[header]; dup {
+			t.Errorf("%s 的 headers 里有两个只差大小写的 %s，发出去的是哪个全看 map 遍历顺序", name, header)
+		}
+		sent[header] = value
 	}
-	for _, marker := range cxGPTWireRequiredHeaderMarkers {
-		if !strings.Contains(headers, marker) {
-			t.Errorf("%s 的 headers 缺少订阅态标记 %s——这已经不是 2026-09-16 A/B 验证过的那个形态",
-				name, marker)
+
+	for header, want := range cxGPTWireHeaders {
+		if sent[header] != want {
+			t.Errorf("%s 的请求头 %s 是 %q，应为 %q——这已经不是对照抓包验证过的那个形态", name, header, sent[header], want)
 		}
 	}
-	// 头名不分大小写，写成 Accept-Encoding 同样算数。
-	lowerHeaders := strings.ToLower(headers)
-	for _, marker := range cxGPTWireForbiddenHeaderMarkers {
-		if strings.Contains(lowerHeaders, strings.ToLower(marker)) {
-			t.Errorf("%s 的 headers 出现了不该有的 %q，理由见 cxGPTWireForbiddenHeaderMarkers 的注释", name, marker)
-		}
-	}
-	for _, marker := range cxGPTWireRequiredBodyMarkers {
-		if !strings.Contains(body, marker) {
-			t.Errorf("%s 的 body 缺少必需标记 %s", name, marker)
+	for header, why := range cxGPTWireForbiddenHeaders {
+		if value, ok := sent[header]; ok {
+			t.Errorf("%s 不该有请求头 %s（现在是 %q）：%s", name, header, value, why)
 		}
 	}
 
 	// 客户端版本在 version 头和 UA 里一共写了三处，升版本时漏改一处，请求就自相矛盾。
 	// 只比三处是否一致，不钉具体版本号：版本号该是多少由抓包定，写死在这里只会多一处要改的地方。
-	var parsed map[string]string
-	if err := json.Unmarshal([]byte(headers), &parsed); err != nil {
-		t.Fatalf("%s 的 headers 不是字符串到字符串的 JSON 对象: %v", name, err)
-	}
-	version, ua := parsed["version"], parsed["user-agent"]
+	version, ua := sent["version"], sent["user-agent"]
 	if version == "" || !strings.HasPrefix(ua, fmt.Sprintf("codex_exec/%s (", version)) ||
 		!strings.HasSuffix(ua, fmt.Sprintf("(codex_exec; %s)", version)) {
 		t.Errorf("%s 的客户端版本三处不一致：version=%q，user-agent=%q", name, version, ua)
+	}
+
+	var metadata map[string]any
+	rawMetadata := fillCxGPTPlaceholders(sent["x-codex-turn-metadata"])
+	if err := json.Unmarshal([]byte(rawMetadata), &metadata); err != nil {
+		t.Fatalf("%s 的 x-codex-turn-metadata 不是 JSON 对象: %v", name, err)
+	}
+	for field, want := range cxGPTWireTurnMetadata {
+		if s, ok := want.(string); ok {
+			want = fillCxGPTPlaceholders(s)
+		}
+		if metadata[field] != want {
+			t.Errorf("%s 的 turn metadata 里 %s 是 %#v，应为 %#v", name, field, metadata[field], want)
+		}
+		// 这个头是整串原样发出去的，写了两遍上游就会看到两遍，解析时只留最后一个会漏掉这件事。
+		if n := strings.Count(rawMetadata, `"`+field+`":`); n != 1 {
+			t.Errorf("%s 的 turn metadata 里 %s 写了 %d 遍", name, field, n)
+		}
+	}
+
+	for _, marker := range cxGPTWireRequiredBodyMarkers {
+		if !strings.Contains(body, marker) {
+			t.Errorf("%s 的 body 缺少必需标记 %s", name, marker)
+		}
 	}
 }
 

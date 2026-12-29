@@ -2556,7 +2556,7 @@ config.production.yaml     # 生产配置（不含敏感信息）
 
 ## 配置示例库
 
-### 示例1：OpenAI GPT-4.1
+### 示例1：OpenAI GPT
 
 ```yaml
 monitors:
