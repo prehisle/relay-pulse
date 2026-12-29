@@ -5,6 +5,18 @@
 > 只读用途：查「某个版本当时改了什么 / 回滚锚点叫什么 / 当时 prod 实测结论」。当前生产状态请直接 `gh release list -L 5` + `git log --oneline -10`。
 
 ## 检查点（最新在最上）
+- **2026-12-29 v2.113.0**（`4fb7b52`；监测服务器 15:15:53–15:16:08 CST 切换、监测停 15 秒；prod git_commit=`4fb7b52`、health=200、`配置加载完成 monitors=364`、`variants=53`；notifier 未动；无 schema 变更，四条通道改名迁库）。
+
+  ⚠️ **回滚不能只换镜像**：四条通道已引用只有这一版才有的模板，旧镜像会因此起不来。次序是：停监测 → 用 `config/.manual-backups/20261229-terra-4/` 还原四份 yaml（属主 10001、权限 600）→ meta 仓 `ops/rp-monitor-rows/rename/` 下 `build_rename.py 20261229-terra-4.json --undo --commit` 退回库里的名字 → 把 `rollback-20261229-gpt62-pre`（`8a792e7`）打回 latest 再 `up -d`。
+
+  **① GPT 探针**：订阅态全族抬到 codex 0.180.0 的请求形态（gpt-6.2-sol 要求客户端报 0.166.0 以上），新增 `cx-gpt62sol-arith`、`cx-gpt61terra-arith`。默认仍是 `cx-gpt-arith`（6.1 Sol），6.2 按需给个别通道挂。44 条在测 GPT 通道新旧形态各测几次：旧 86/100、新 85/100，没有差别。`cx-gpt56terra-arith` 从公开表单隐藏，但不能删，冷板和停用行还引用着（diege、fastcode、modelflare、sudoflow、tokenshop、yintu、saiai）。
+
+  **② 三处修复**：手动测试和收录测试漏了解压，回答带压缩的中转商（线上 CodeKey、ByteCatCode）面板是绿的、测试必红，现在和定时探测用同一个解压函数；收录表单恢复草稿后测试按钮一直是灰的；写入前多查一种重名（同一服务商代号下两条没停用的通道同名就回 409）。模板守卫改成按解码后的值比对。
+
+  **③ 同批配置**：SetSail、YunDou、CheapRouter 的 5.6 Terra 换成 6.1 Terra，sailapi 没有 6.1 Terra、换成 6.2 Sol。展示名跟着变，历史一起迁：probe_history 39742 行、status_events 720 行、service_states 4 行，备份表 `ops_mig_20261229_terra_4_{ph,se,ss}`。NoMissAPI 两条 Claude 通道在 rpdiag 那边重名，第二条的展示名改成 `M-2`。
+
+  **prod 实证**：四条通道在新名下的历史从 11-17 连续到切换前最后一次探测。后台手动测试 CodeKey 绿、ByteCatCode 黄（慢但通过），四条换了型号的全绿；收录页放一份旧草稿，测试按钮可点。首推 CI 红过一次：CI 的 Go 1.27 不压很短的内容，压缩测试的前提检查没过，换了测试内容才绿，所以推送前要用 CI 同版 Go 跑一遍（`GOTOOLCHAIN=go1.27.5 go test ./...`）。
+
 - **2026-12-29 v2.112.0**（`8a792e7`；监测服务器 10:15–10:17 CST 切换、监测停约 1 分钟；prod git_commit=`8a792e7`、health=200、`配置加载完成 monitors=364`、`variants=51`；回滚锚点 `rollback-20261229-gpt61-pre`→`2f9b743`，把锚打回 latest 再 `up -d` 即可，库和配置不用退；notifier 未动；无 schema 变更，五条通道改名迁库）。
 
   **① 默认 GPT 探针换成 `gpt-6.1-sol`**：OpenAI 2026-12-23 起把 5.6 Sol/Terra 从 ChatGPT 登录的 Codex 下架，中转商跟着变红。共享模板 `cx-gpt-arith` 只改 `request_model`，展示名 `GPT` 不变、历史不断；与它重复的 `cx-gpt61sol-arith` 从公开表单隐藏。`cx-gpt56-arith` 别再给通道用，但不能删：冷板还有 5 条引用（airrouter、callai、cheapai、modelflare、vbcoding，展示名仍是 `GPT-5.6`），放出来时要换模板并迁名。
