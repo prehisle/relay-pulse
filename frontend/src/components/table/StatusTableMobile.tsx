@@ -20,6 +20,7 @@ import { hasAnyAnnotation } from '../../utils/annotationUtils';
 import { lookupRpdiagScore } from '../../hooks/useRpdiagScores';
 import type { ProcessedMonitorData, SortConfig } from '../../types';
 import type { RpdiagScore, RpdiagScoresResponse } from '../../types/monitor';
+import { serviceBadgeClass } from '../../utils/serviceBadge';
 
 type HistoryPoint = ProcessedMonitorData['history'][number];
 
@@ -171,13 +172,7 @@ function MobileListItem({
                 </span>
               )}
               <span
-                className={`px-1.5 py-0.5 rounded text-[10px] font-mono border flex-shrink-0 ${
-                  item.serviceType === 'cc'
-                    ? 'border-service-cc text-service-cc bg-service-cc'
-                    : item.serviceType === 'gm'
-                    ? 'border-service-gm text-service-gm bg-service-gm'
-                    : 'border-service-cx text-service-cx bg-service-cx'
-                }`}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-mono border flex-shrink-0 ${serviceBadgeClass(item.serviceType)}`}
               >
                 {item.serviceName.toUpperCase()}
               </span>

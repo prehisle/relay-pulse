@@ -32,7 +32,7 @@ type SSEDigest struct {
 	// 也无 event: 行，如 OpenAI Chat 的 chunk）不清空本字段——「最后一个叫得出名字的
 	// 事件」比空串有用，但它不等于「流的最后一条事件」，别按后者解读。
 	LastEvent  string
-	StopReason string // 生成侧给出的截断原因（Anthropic stop_reason / OpenAI incomplete_details.reason / finish_reason）
+	StopReason string // 生成侧给出的截断原因（Anthropic stop_reason / OpenAI incomplete_details.reason / finish_reason / Gemini finishReason）
 	ErrorHint  string // 上游在流内自报的错误信息
 }
 
@@ -117,6 +117,20 @@ func (d *SSEDigest) absorb(obj map[string]any) {
 		}
 		if incomplete, ok := response["incomplete_details"].(map[string]any); ok {
 			if reason, ok := incomplete["reason"].(string); ok && reason != "" {
+				d.StopReason = reason
+			}
+		}
+	}
+
+	// Gemini / Antigravity: {"candidates":[{"finishReason":"MAX_TOKENS"}]}
+	eventType, _ := obj["type"].(string)
+	if candidates, ok := geminiPayload(eventType, obj)["candidates"].([]any); ok {
+		for _, raw := range candidates {
+			candidate, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			if reason, ok := candidate["finishReason"].(string); ok && reason != "" {
 				d.StopReason = reason
 			}
 		}

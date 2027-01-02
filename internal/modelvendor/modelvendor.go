@@ -1,6 +1,6 @@
 // Package modelvendor 是「模型厂商」受控词表的单一真相源。
 //
-// 背景：service（cc/cx/gm）表达的是**协议族**、channel_type（O/R/M）表达的是**线路性质**，
+// 背景：service（cc/cx/gm/ag/gk）表达的是**协议族**、channel_type（O/R/M）表达的是**线路性质**，
 // 二者都不回答「这条通道跑的是谁家的模型」——第一方厂商开放 Anthropic/OpenAI 兼容端点后
 // （用 Claude 的协议、跑智谱的模型），该问题成为独立的一根正交轴，即本包的 model_vendor。
 //
@@ -44,6 +44,7 @@ var catalog = []Vendor{
 	{Code: "anthropic", Label: "Anthropic", IconKey: "anthropic"},
 	{Code: "openai", Label: "OpenAI", IconKey: "openai"},
 	{Code: "google", Label: "Google", IconKey: "google"},
+	{Code: "xai", Label: "xAI", IconKey: "xai"},
 	{Code: "bytedance", Label: "字节跳动", IconKey: "bytedance"},
 	{Code: "zhipu", Label: "智谱", IconKey: "zhipu"},
 	{Code: "moonshot", Label: "月之暗面", IconKey: "moonshot"},

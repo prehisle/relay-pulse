@@ -124,6 +124,10 @@ func serviceLabel(service string) string {
 		return "Codex"
 	case "gm":
 		return "Gemini"
+	case "ag":
+		return "Antigravity"
+	case "gk":
+		return "Grok"
 	default:
 		return service
 	}

@@ -16,6 +16,7 @@ import { ColdReasonNote } from './ColdReasonNote';
 import { AnnotationCell } from './annotations';
 import { hasAnyAnnotation } from '../utils/annotationUtils';
 import type { ProcessedMonitorData } from '../types';
+import { serviceBadgeClass } from '../utils/serviceBadge';
 
 type HistoryPoint = ProcessedMonitorData['history'][number];
 
@@ -111,13 +112,7 @@ function StatusCardComponent({
                 />
               )}
               <span
-                className={`px-2 py-0.5 rounded text-[10px] font-mono border flex-shrink-0 ${
-                  item.serviceType === 'cc'
-                    ? 'border-service-cc text-service-cc bg-service-cc'
-                    : item.serviceType === 'gm'
-                    ? 'border-service-gm text-service-gm bg-service-gm'
-                    : 'border-service-cx text-service-cx bg-service-cx'
-                }`}
+                className={`px-2 py-0.5 rounded text-[10px] font-mono border flex-shrink-0 ${serviceBadgeClass(item.serviceType)}`}
               >
                 {item.serviceType.toUpperCase()}
               </span>

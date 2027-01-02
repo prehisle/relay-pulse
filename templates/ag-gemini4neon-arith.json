@@ -1,0 +1,69 @@
+{
+	"self_serve_visible": false,
+	"_comment": "取自真 agy CLI 1.6.7 `agy -p` 的抓包，2027-01-02，3 次同参独立调用对照。本文件是 ag 族形态的单一真相源，族内其余成员只差 model / thinkingLevel / labels 里的 model_enum 与 used_* 三项。真客户端连的是 daily-cloudcode-pa.googleapis.com/v1internal:*，中转侧（ccyou）把同一份请求收在 {{BASE_URL}}/antigravity/v1internal:* 下。\n\n**相对抓包的有意改动**：① 不带 tools 和约 15KB 的系统提示（省 token），maxOutputTokens 从 262144 降到 2048——思考 token 计入其中，别再往下砍；② 真客户端用 gzip 压缩请求体，探针引擎没有压缩步骤，故不写 Content-Encoding；③ 不写 request.sessionId（真值是有符号 64 位随机整数，没有对应占位符）；④ cascade / trajectory 标识每次探测换新，与真客户端每次 `agy -p` 都开新会话一致。\n\n回包比 Gemini 公开接口多包一层 {\"response\":{…}}，由 monitor.geminiPayload 解开。",
+	"model": "Gemini Neon",
+	"request_model": "gemini-4-neon-high",
+	"model_vendor": "google",
+	"url": "{{BASE_URL}}/antigravity/v1internal:streamGenerateContent?alt=sse",
+	"method": "POST",
+	"headers": {
+		"User-Agent": "antigravity/cli/1.6.7 (aidev_client; os_type=linux; arch=amd64; cl=1055525670; auth_method=consumer)",
+		"Authorization": "Bearer {{API_KEY}}",
+		"Content-Type": "application/json",
+		"X-Aicode-Account-Track": "consumer"
+	},
+	"body": {
+		"project": "aicode-consumers",
+		"requestId": "agent/{{RAND_UUID}}/{{UNIX_MS}}/{{RAND_UUID2}}/1",
+		"request": {
+			"contents": [
+				{
+					"role": "user",
+					"parts": [
+						{
+							"text": "<USER_REQUEST>\n{{PROMPT}}\n</USER_REQUEST>"
+						}
+					]
+				}
+			],
+			"systemInstruction": {
+				"role": "user",
+				"parts": [
+					{
+						"text": "<identity>\nYou are Antigravity, a powerful agentic AI assistant designed by the Google Deepmind team.\n</identity>"
+					}
+				]
+			},
+			"labels": {
+				"cascade_id": "{{RAND_UUID}}",
+				"last_step_index": "0",
+				"model_enum": "MODEL_PLACEHOLDER_M532",
+				"request_id": "{{RAND_UUID2}}-0",
+				"root_cascade_id": "{{RAND_UUID}}",
+				"trajectory_id": "{{RAND_UUID2}}",
+				"trajectory_source": "CORTEX_TRAJECTORY_SOURCE_CLI",
+				"used_claude": "false",
+				"used_claude_conservative": "false",
+				"used_non_gemini_model": "false"
+			},
+			"generationConfig": {
+				"maxOutputTokens": 2048,
+				"thinkingConfig": {
+					"includeThoughts": true,
+					"thinkingLevel": "HIGH"
+				}
+			}
+		},
+		"model": "{{MODEL}}",
+		"userAgent": "antigravity",
+		"requestType": "agent"
+	},
+	"response": {
+		"success_contains": "{{EXPECTED_ANSWER}}"
+	},
+	"probe": {
+		"slow_latency": "8s",
+		"timeout": "15s",
+		"retry": 0
+	}
+}

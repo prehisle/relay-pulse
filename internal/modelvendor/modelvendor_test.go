@@ -149,7 +149,7 @@ func TestCatalogInvariants(t *testing.T) {
 		}
 	}
 
-	for _, want := range []string{"anthropic", "openai", "google", "zhipu", "moonshot", "minimax", "deepseek", "qwen"} {
+	for _, want := range []string{"anthropic", "openai", "google", "zhipu", "moonshot", "minimax", "deepseek", "qwen", "xai"} {
 		if _, ok := seen[want]; !ok {
 			t.Fatalf("初始词表缺少 %q", want)
 		}

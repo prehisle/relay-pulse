@@ -43,7 +43,7 @@ export interface ModelFamily {
  * 家族声明表。**数组顺序即筛选器下拉的分组顺序**，不要在调用方重排。
  *
  * 排布口径与 internal/modelvendor 的 catalog 一致：先三家原厂（Anthropic 四族按
- * 能力从高到低、OpenAI、Google），再国内厂商，「其他」永远垫底。
+ * 能力从高到低、OpenAI、Google）和 xAI，再国内厂商，「其他」永远垫底。
  */
 export const MODEL_FAMILIES: readonly ModelFamily[] = [
   { code: 'opus', prefixes: ['claude-opus', 'opus'] },
@@ -53,6 +53,7 @@ export const MODEL_FAMILIES: readonly ModelFamily[] = [
   { code: 'gpt', prefixes: ['gpt'] },
   // Gemini 的展示名回落写作 Flash/Flash Preview/Flash Thinking，故两种前缀都收。
   { code: 'gemini', prefixes: ['gemini', 'flash'] },
+  { code: 'grok', prefixes: ['grok'] },
   { code: 'deepseek', prefixes: ['deepseek'] },
   { code: 'doubao', prefixes: ['doubao'] },
   { code: 'glm', prefixes: ['glm'] },

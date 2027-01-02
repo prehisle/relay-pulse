@@ -68,7 +68,9 @@
     "services": {
       "cc": "Claude Code (CC)",
       "cx": "Codex (CX)",
-      "gm": "Gemini (GM)"
+      "gm": "Gemini (GM)",
+      "ag": "Antigravity (AG)",
+      "gk": "Grok (GK)"
     },
     "timeRanges": {
       "90m": "Последние 90 минут",
@@ -157,7 +159,7 @@
       "provider": "Провайдер",
       "sponsor": "Спонсор",
       "service": "Сервис",
-      "serviceTooltip": "Столбец «Сервис» показывает семейство протоколов доступа: CC — это Anthropic Messages API (Claude Code), CX — OpenAI API (Codex CLI), GM — Gemini API. Производитель каждой модели обозначен значком перед её названием.",
+      "serviceTooltip": "Столбец «Сервис» показывает семейство протоколов доступа: CC — это Anthropic Messages API (Claude Code), CX — OpenAI API (Codex CLI), GM — Gemini API, AG — Google Antigravity (agy), GK — Grok CLI. Производитель каждой модели обозначен значком перед её названием.",
       "channel": "Канал",
       "model": "Модель",
       "priceRatio": "Цена",
@@ -964,7 +966,8 @@
     "moonshot": "Moonshot AI",
     "minimax": "MiniMax",
     "deepseek": "DeepSeek",
-    "qwen": "Qwen"
+    "qwen": "Qwen",
+    "xai": "xAI"
   },
   "modelFamilies": {
     "opus": "Opus",
@@ -973,6 +976,7 @@
     "fable": "Fable",
     "gpt": "GPT",
     "gemini": "Gemini",
+    "grok": "Grok",
     "deepseek": "DeepSeek",
     "doubao": "Doubao",
     "glm": "GLM",

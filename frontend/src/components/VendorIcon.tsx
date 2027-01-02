@@ -112,6 +112,21 @@ export function QwenIcon({ className = 'w-5 h-5' }: VendorIconProps) {
   );
 }
 
+export function XaiIcon({ className = 'w-5 h-5' }: VendorIconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      xmlns="http://www.w3.org/2000/svg"
+      fill="currentColor"
+      fillRule="evenodd"
+      aria-hidden="true"
+    >
+      <path d="M6.469 8.776L16.512 23h-4.464L2.005 8.776H6.47zm-.004 7.9l2.233 3.164L6.467 23H2l4.465-6.324zM22 2.582V23h-3.659V7.764L22 2.582zM22 1l-9.952 14.095-2.233-3.163L17.533 1H22z" />
+    </svg>
+  );
+}
+
 type VendorIconComponent = React.FC<VendorIconProps>;
 
 // 键为 modelvendor 词表的 code。新增厂商时后端先扩词表，这里再补图标；
@@ -126,6 +141,7 @@ const VENDOR_ICON_MAP: Record<string, VendorIconComponent> = {
   minimax: MiniMaxIcon,
   deepseek: DeepSeekIcon,
   qwen: QwenIcon,
+  xai: XaiIcon,
 };
 
 /** 按厂商 code 取图标组件；未收录的 code 返回 null（调用方只显示文字，不做模糊匹配）。 */
@@ -142,7 +158,7 @@ export function getVendorIconComponent(vendorCode?: string): VendorIconComponent
  *
  * 三类处理，别合并：
  *   ① 有品牌色的五家 → `.text-vendor-*`（暗色下字节另有提亮值）；
- *   ② openai / moonshot 的品牌标识**本就是单色黑白**，没有"品牌色"可用（其 COLOR_PRIMARY 是纯黑，
+ *   ② openai / moonshot / xai 的品牌标识**本就是单色黑白**，没有"品牌色"可用（其 COLOR_PRIMARY 是纯黑，
  *      在暗色主题上对比度 1.0 等于不可见），故跟随主题前景色——这是商标本身的用法，不是降级；
  *   ③ anthropic / google 不在表内：ClaudeIcon 自带 #D97757、GeminiIcon 自带四色渐变，
  *      它们不吃 currentColor，返回空串让调用方别去覆盖。
@@ -152,6 +168,7 @@ export function getVendorIconComponent(vendorCode?: string): VendorIconComponent
 const VENDOR_ICON_COLOR_CLASS: Record<string, string> = {
   openai: 'text-primary',
   moonshot: 'text-primary',
+  xai: 'text-primary',
   bytedance: 'text-vendor-bytedance',
   zhipu: 'text-vendor-zhipu',
   minimax: 'text-vendor-minimax',

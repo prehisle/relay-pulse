@@ -68,7 +68,9 @@
     "services": {
       "cc": "Claude Code (CC)",
       "cx": "Codex (CX)",
-      "gm": "Gemini (GM)"
+      "gm": "Gemini (GM)",
+      "ag": "Antigravity (AG)",
+      "gk": "Grok (GK)"
     },
     "timeRanges": {
       "90m": "Last 90 minutes",
@@ -157,7 +159,7 @@
       "provider": "Provider",
       "sponsor": "Sponsor",
       "service": "Service",
-      "serviceTooltip": "The Service column shows the API protocol family you connect with: CC is the Anthropic Messages API (Claude Code), CX the OpenAI API (Codex CLI), GM the Gemini API. The vendor icon before each model name identifies its manufacturer.",
+      "serviceTooltip": "The Service column shows the API protocol family you connect with: CC is the Anthropic Messages API (Claude Code), CX the OpenAI API (Codex CLI), GM the Gemini API, AG Google Antigravity (agy), GK the Grok CLI. The vendor icon before each model name identifies its manufacturer.",
       "channel": "Channel",
       "model": "Model",
       "priceRatio": "Price",
@@ -964,7 +966,8 @@
     "moonshot": "Moonshot AI",
     "minimax": "MiniMax",
     "deepseek": "DeepSeek",
-    "qwen": "Qwen"
+    "qwen": "Qwen",
+    "xai": "xAI"
   },
   "modelFamilies": {
     "opus": "Opus",
@@ -973,6 +976,7 @@
     "fable": "Fable",
     "gpt": "GPT",
     "gemini": "Gemini",
+    "grok": "Grok",
     "deepseek": "DeepSeek",
     "doubao": "Doubao",
     "glm": "GLM",

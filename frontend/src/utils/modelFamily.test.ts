@@ -4,7 +4,7 @@
 // 掉进「其他」组，用户按家族一键全选时静默漏掉它们。故本测试守两件事：
 //   1. 归类正确 —— 用**生产真实全集**做表驱动（数据取自 relaypulse.top
 //      /api/status?board=all 的 21 个 distinct request_model），删表里任一条规则必红。
-//   2. 断言非真空 —— 21 个 case 必须真的覆盖到全部 11 个家族、且没有一个落进 other。
+//   2. 断言非真空 —— 这些 case 必须真的覆盖到全部家族、且没有一个落进 other。
 //      少了这条，把整张表删空、让所有输入都返回 'other' 也能让上面的用例「绿」。
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +35,8 @@ const productionCases: [string, string][] = [
   ['gemini-2.5-flash', 'gemini'],
   ['gemini-2.5-flash-thinking', 'gemini'],
   ['gemini-3-flash-preview', 'gemini'],
+  ['gemini-4-neon-high', 'gemini'],
+  ['grok-4.7', 'grok'],
 
   // 国内厂商：一家一族
   ['deepseek-v4-pro', 'deepseek'],
@@ -51,7 +53,7 @@ describe('deriveModelFamily：生产全集归类', () => {
 
   // ── 以下三条是「咬人」断言：没有它们，一张空表也能让上面全绿 ──
 
-  it('21 个生产 case 覆盖了家族表里除 other 外的每一个家族', () => {
+  it('生产 case 覆盖了家族表里除 other 外的每一个家族', () => {
     const covered = new Set(productionCases.map(([, family]) => family));
     const declared = MODEL_FAMILIES.map((f) => f.code).filter((code) => code !== MODEL_FAMILY_OTHER);
     expect([...covered].sort()).toEqual([...declared].sort());
@@ -84,11 +86,11 @@ describe('deriveModelFamily：生产全集归类', () => {
   });
 
   it('家族表顺序即下拉分组顺序，改动需显式改本断言', () => {
-    // 顺序不是字母序而是「Anthropic 四族 → OpenAI → Google → 国内厂商 → 其他」，
+    // 顺序不是字母序而是「Anthropic 四族 → OpenAI → Google → xAI → 国内厂商 → 其他」，
     // 与 internal/modelvendor 的 catalog 排布口径一致（先原厂后国内）。
     expect(MODEL_FAMILIES.map((f) => f.code)).toEqual([
       'opus', 'sonnet', 'haiku', 'fable',
-      'gpt', 'gemini',
+      'gpt', 'gemini', 'grok',
       'deepseek', 'doubao', 'glm', 'kimi', 'minimax',
       'other',
     ]);

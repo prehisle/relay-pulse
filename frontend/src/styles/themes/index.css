@@ -180,6 +180,12 @@
   .bg-service-gm { background-color: hsl(var(--service-gm) / 0.1); }
   .text-service-gm { color: hsl(var(--service-gm)); }
   .border-service-gm { border-color: hsl(var(--service-gm) / 0.3); }
+  .bg-service-ag { background-color: hsl(var(--service-ag) / 0.1); }
+  .text-service-ag { color: hsl(var(--service-ag)); }
+  .border-service-ag { border-color: hsl(var(--service-ag) / 0.3); }
+  .bg-service-gk { background-color: hsl(var(--service-gk) / 0.1); }
+  .text-service-gk { color: hsl(var(--service-gk)); }
+  .border-service-gk { border-color: hsl(var(--service-gk) / 0.3); }
 
   /* 渐变 */
   .bg-gradient-hero { background: var(--gradient-hero); }

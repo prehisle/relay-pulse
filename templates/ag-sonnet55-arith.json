@@ -1,0 +1,69 @@
+{
+	"self_serve_visible": false,
+	"_comment": "形态依据、有意改动一律见 `ag-gemini4neon-arith` 的 _comment。labels 里的 model_enum 与 used_* 三个 true 取自 `agy --model claude-sonnet-5-5-low -p` 的单次抓包（2027-01-02）。",
+	"model": "Sonnet 5.5",
+	"request_model": "claude-sonnet-5-5-low",
+	"model_vendor": "anthropic",
+	"url": "{{BASE_URL}}/antigravity/v1internal:streamGenerateContent?alt=sse",
+	"method": "POST",
+	"headers": {
+		"User-Agent": "antigravity/cli/1.6.7 (aidev_client; os_type=linux; arch=amd64; cl=1055525670; auth_method=consumer)",
+		"Authorization": "Bearer {{API_KEY}}",
+		"Content-Type": "application/json",
+		"X-Aicode-Account-Track": "consumer"
+	},
+	"body": {
+		"project": "aicode-consumers",
+		"requestId": "agent/{{RAND_UUID}}/{{UNIX_MS}}/{{RAND_UUID2}}/1",
+		"request": {
+			"contents": [
+				{
+					"role": "user",
+					"parts": [
+						{
+							"text": "<USER_REQUEST>\n{{PROMPT}}\n</USER_REQUEST>"
+						}
+					]
+				}
+			],
+			"systemInstruction": {
+				"role": "user",
+				"parts": [
+					{
+						"text": "<identity>\nYou are Antigravity, a powerful agentic AI assistant designed by the Google Deepmind team.\n</identity>"
+					}
+				]
+			},
+			"labels": {
+				"cascade_id": "{{RAND_UUID}}",
+				"last_step_index": "0",
+				"model_enum": "MODEL_PLACEHOLDER_M403",
+				"request_id": "{{RAND_UUID2}}-0",
+				"root_cascade_id": "{{RAND_UUID}}",
+				"trajectory_id": "{{RAND_UUID2}}",
+				"trajectory_source": "CORTEX_TRAJECTORY_SOURCE_CLI",
+				"used_claude": "true",
+				"used_claude_conservative": "true",
+				"used_non_gemini_model": "true"
+			},
+			"generationConfig": {
+				"maxOutputTokens": 2048,
+				"thinkingConfig": {
+					"includeThoughts": true,
+					"thinkingLevel": "LOW"
+				}
+			}
+		},
+		"model": "{{MODEL}}",
+		"userAgent": "antigravity",
+		"requestType": "agent"
+	},
+	"response": {
+		"success_contains": "{{EXPECTED_ANSWER}}"
+	},
+	"probe": {
+		"slow_latency": "8s",
+		"timeout": "15s",
+		"retry": 0
+	}
+}

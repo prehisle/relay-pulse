@@ -68,7 +68,9 @@
     "services": {
       "cc": "Claude Code (CC)",
       "cx": "Codex (CX)",
-      "gm": "Gemini (GM)"
+      "gm": "Gemini (GM)",
+      "ag": "Antigravity (AG)",
+      "gk": "Grok (GK)"
     },
     "timeRanges": {
       "90m": "過去90分",
@@ -157,7 +159,7 @@
       "provider": "プロバイダ",
       "sponsor": "スポンサー",
       "service": "サービス",
-      "serviceTooltip": "「サービス」列が示すのは接続プロトコル系統です。CC は Anthropic Messages API（Claude Code）、CX は OpenAI API（Codex CLI）、GM は Gemini API。実際のモデルの提供元は、各モデル名の前にあるベンダーアイコンで確認できます。",
+      "serviceTooltip": "「サービス」列が示すのは接続プロトコル系統です。CC は Anthropic Messages API（Claude Code）、CX は OpenAI API（Codex CLI）、GM は Gemini API、AG は Google Antigravity（agy）、GK は Grok CLI。実際のモデルの提供元は、各モデル名の前にあるベンダーアイコンで確認できます。",
       "channel": "チャネル",
       "model": "モデル",
       "priceRatio": "価格",
@@ -964,7 +966,8 @@
     "moonshot": "Moonshot AI",
     "minimax": "MiniMax",
     "deepseek": "DeepSeek",
-    "qwen": "Qwen"
+    "qwen": "Qwen",
+    "xai": "xAI"
   },
   "modelFamilies": {
     "opus": "Opus",
@@ -973,6 +976,7 @@
     "fable": "Fable",
     "gpt": "GPT",
     "gemini": "Gemini",
+    "grok": "Grok",
     "deepseek": "DeepSeek",
     "doubao": "Doubao",
     "glm": "GLM",

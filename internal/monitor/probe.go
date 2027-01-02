@@ -985,6 +985,64 @@ func (c *sseTextCandidates) pick() string {
 	return ""
 }
 
+// geminiPayload 取出装着 candidates 的那一层。Antigravity（Cloud Code 内部接口）的每一帧是
+// {"response":{"candidates":[…]},"traceId":…}，比公开的 Gemini 接口多包一层 response。
+// 顶层已有 candidates 时以顶层为准；两层都没有则原样返回，由调用方按「没有正文」处理。
+//
+// 只有不带事件类型、也不带其他协议正文字段的帧才拆外层：中转站可能在自己协议的帧上附带
+// 一份别家的原始响应，那一份不是客户端会显示的正文。
+func geminiPayload(event string, obj map[string]any) map[string]any {
+	if event != "" {
+		return obj
+	}
+	for _, key := range []string{"candidates", "choices", "delta"} {
+		if _, ok := obj[key]; ok {
+			return obj
+		}
+	}
+	if inner, ok := obj["response"].(map[string]any); ok {
+		if _, ok := inner["candidates"]; ok {
+			return inner
+		}
+	}
+	return obj
+}
+
+// appendGeminiCandidatesText 追加 candidates 里的正文。带 "thought": true 的 part 是思考内容，
+// 与 Responses 的 reasoning_summary_text 同理不算正文：答案只出现在思考里时必须判红。
+func appendGeminiCandidatesText(obj map[string]any, dst *strings.Builder) {
+	candidates, ok := obj["candidates"].([]any)
+	if !ok {
+		return
+	}
+	for _, c := range candidates {
+		cm, ok := c.(map[string]any)
+		if !ok {
+			continue
+		}
+		content, ok := cm["content"].(map[string]any)
+		if !ok {
+			continue
+		}
+		parts, ok := content["parts"].([]any)
+		if !ok {
+			continue
+		}
+		for _, p := range parts {
+			pm, ok := p.(map[string]any)
+			if !ok {
+				continue
+			}
+			if thought, _ := pm["thought"].(bool); thought {
+				continue
+			}
+			if text, ok := pm["text"].(string); ok {
+				dst.WriteString(text)
+			}
+		}
+	}
+}
+
 // ExtractTextFromSSE 从 text/event-stream 风格的响应体中抽取**模型正文**。
 // 支持的形态：
 //   - Anthropic: event: content_block_delta + data: {"delta":{"type":"text_delta","text":"..."}}
@@ -992,6 +1050,7 @@ func (c *sseTextCandidates) pick() string {
 //   - OpenAI Responses: output_text.delta / output_text.done / content_part.done /
 //     output_item.done / completed，见上方常量
 //   - Gemini: data: {"candidates":[{"content":{"parts":[{"text":"..."}]}}]}
+//   - Antigravity: 同 Gemini，外面多包一层 {"response":{…}}
 //     （Gemini SSE 没有 event: 行，且 text 可能被拆到多个 chunk，需累积拼接）
 //
 // ⚠️ **只有正文算数，思考摘要不算**。Responses 协议的 reasoning_summary_text.delta /
@@ -1098,31 +1157,7 @@ func ExtractTextFromSSE(body []byte) string {
 			}
 
 			// Gemini: {"candidates":[{"content":{"parts":[{"text":"..."}]}}]}
-			if candidates, ok := obj["candidates"].([]any); ok {
-				for _, c := range candidates {
-					cm, ok := c.(map[string]any)
-					if !ok {
-						continue
-					}
-					content, ok := cm["content"].(map[string]any)
-					if !ok {
-						continue
-					}
-					parts, ok := content["parts"].([]any)
-					if !ok {
-						continue
-					}
-					for _, p := range parts {
-						pm, ok := p.(map[string]any)
-						if !ok {
-							continue
-						}
-						if text, ok := pm["text"].(string); ok {
-							cand.nonResponses.WriteString(text)
-						}
-					}
-				}
-			}
+			appendGeminiCandidatesText(geminiPayload(event, obj), &cand.nonResponses)
 		}
 
 		// —— 以下是 Responses 协议：字段本身有歧义，一律由事件类型授权 ——

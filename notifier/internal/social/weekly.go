@@ -179,7 +179,7 @@ func formatPct(v float64) string {
 }
 
 func serviceBreakdown(count map[string]int) string {
-	order := []string{"cc", "cx", "gm"}
+	order := []string{"cc", "cx", "gm", "ag", "gk"}
 	var parts []string
 	used := map[string]bool{}
 	for _, s := range order {

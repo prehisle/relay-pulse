@@ -1,0 +1,62 @@
+{
+	"self_serve_visible": false,
+	"_comment": "取自真 grok CLI 1.0.122（@xai-official/grok）`grok -p` 的抓包，2027-01-02，3 次同参独立调用对照，只有 conv-id / session-id / req-id / agent-id / conv-group-id / traceparent 会变。真客户端走 {{BASE_URL}}/grok/v1/responses（OpenAI Responses 协议）。\n\n**相对抓包的有意改动**：① body 只留最小形态：不带 27 个 tools 和约 5KB 的系统提示（省 token），reasoning.effort 从 high 降为 low；② 不写 traceparent（没有 32 位随机 hex 占位符，写常量反而露馅）和 accept-encoding（交给 Go 自己协商）；③ conv-id / session-id / prompt_cache_key 三处同值，真客户端就是同一个 UUIDv7，用按小时换新的 {{SESSION_UUID_V7}}；④ agent-id / conv-group-id 真值是 UUIDv5，由本机与目录派生，这里用每通道稳定的 {{STABLE_UUID}} / {{STABLE_UUID2}}（v4）代替。\n\n`x-grok-client-version` 是上游的版本闸（过低回 426），升版本时整段重抓，别只改版本号。",
+	"model": "Grok 4.7",
+	"request_model": "grok-4.7",
+	"model_vendor": "xai",
+	"url": "{{BASE_URL}}/grok/v1/responses",
+	"method": "POST",
+	"headers": {
+		"content-type": "application/json",
+		"authorization": "Bearer {{API_KEY}}",
+		"accept": "text/event-stream",
+		"user-agent": "grok-shell/1.0.122 (linux; x86_64)",
+		"x-grok-client-mode": "headless",
+		"x-grok-client-identifier": "grok-shell",
+		"x-grok-client-version": "1.0.122",
+		"x-grok-model-override": "{{MODEL}}",
+		"x-grok-conv-id": "{{SESSION_UUID_V7}}",
+		"x-grok-session-id": "{{SESSION_UUID_V7}}",
+		"x-grok-conv-group-id": "{{STABLE_UUID2}}",
+		"x-grok-agent-id": "{{STABLE_UUID}}",
+		"x-grok-req-id": "{{RAND_UUID}}",
+		"x-grok-turn-idx": "1",
+		"x-grok-doom-loop-check": "1024",
+		"x-grok-exact-repetition-check": "64",
+		"x-compactions-remaining": "1",
+		"x-compaction-at": "204800"
+	},
+	"body": {
+		"include": [
+			"reasoning.encrypted_content"
+		],
+		"input": [
+			{
+				"type": "message",
+				"role": "system",
+				"content": "You are Grok 4.7 released by xAI."
+			},
+			{
+				"type": "message",
+				"role": "user",
+				"content": "<user_query>\n{{PROMPT}}\n</user_query>"
+			}
+		],
+		"model": "{{MODEL}}",
+		"prompt_cache_key": "{{SESSION_UUID_V7}}",
+		"reasoning": {
+			"effort": "low",
+			"summary": "concise"
+		},
+		"store": false,
+		"stream": true
+	},
+	"response": {
+		"success_contains": "{{EXPECTED_ANSWER}}"
+	},
+	"probe": {
+		"slow_latency": "8s",
+		"timeout": "15s",
+		"retry": 0
+	}
+}

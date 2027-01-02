@@ -311,9 +311,11 @@ func main() {
 
 	var respStr string
 	if isSSE {
+		// readSSEStream 只负责边读边显示；判定一律用调度器同一份抽取逻辑，免得两边结论不一致。
+		var rawSSE bytes.Buffer
 		fmt.Println("🌊 检测到流式响应 (SSE):")
 		fmt.Println("────────────────────────────────")
-		aggregatedText, assembledJSON, readErr := readSSEStream(bufferedBody, *verbose)
+		aggregatedText, assembledJSON, readErr := readSSEStream(io.TeeReader(bufferedBody, &rawSSE), *verbose)
 		if readErr != nil {
 			fmt.Printf("\n⚠️  读取流遇到错误: %v\n", readErr)
 		}
@@ -330,7 +332,10 @@ func main() {
 			fmt.Println(assembledJSON)
 		}
 
-		respStr = aggregatedText
+		respStr = monitor.AggregateResponseText(rawSSE.Bytes())
+		if aggregatedText == "" && respStr != "" {
+			fmt.Printf("\n📝 正文: %s\n", respStr)
+		}
 	} else {
 		// 非 SSE：一次性读取
 		respBody, readErr := io.ReadAll(bufferedBody)

@@ -1428,9 +1428,9 @@ WHERE timestamp < strftime('%s', 'now', '-30 days');
 ##### `service`
 - **类型**: string
 - **说明**: 服务类型标识（必填）
-- **推荐值**: `"cc"`（Claude Code）, `"cx"`（其他 LLM 服务）, `"gm"`（Google Gemini）
+- **推荐值**: `"cc"`（Claude Code）, `"cx"`（其他 LLM 服务）, `"gm"`（Google Gemini）, `"ag"`（Google Antigravity，agy 客户端）, `"gk"`（Grok，grok 客户端）
 - **示例**: `"cc"`, `"cx"`, `"gm"`, `"gpt-4"`, `"claude-3"` 等
-- **注意**: 前端筛选系统优先识别 cc/cx/gm，其他值也支持但不会被前端特殊处理
+- **注意**: 前端筛选系统优先识别 cc/cx/gm/ag/gk，其他值也支持但不会被前端特殊处理
 
 ##### `category`
 - **类型**: string

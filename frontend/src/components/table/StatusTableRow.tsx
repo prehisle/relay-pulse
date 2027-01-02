@@ -20,6 +20,7 @@ import { lookupRpdiagScore } from '../../hooks/useRpdiagScores';
 import type { ProcessedMonitorData } from '../../types';
 import type { RpdiagScoresResponse } from '../../types/monitor';
 import type { StatusTableColumns } from './columns';
+import { serviceBadgeClass } from '../../utils/serviceBadge';
 
 type HistoryPoint = ProcessedMonitorData['history'][number];
 
@@ -125,13 +126,7 @@ export function StatusTableRow({
       )}
       <td className="px-1.5 py-1">
         <span
-          className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-mono border ${
-            item.serviceType === 'cc'
-              ? 'border-service-cc text-service-cc bg-service-cc'
-              : item.serviceType === 'gm'
-              ? 'border-service-gm text-service-gm bg-service-gm'
-              : 'border-service-cx text-service-cx bg-service-cx'
-          }`}
+          className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-mono border ${serviceBadgeClass(item.serviceType)}`}
         >
           {ServiceIcon ? (
             <ServiceIcon className="w-3.5 h-3.5 mr-1 text-primary" />

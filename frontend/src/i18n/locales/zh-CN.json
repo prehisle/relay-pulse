@@ -68,7 +68,9 @@
     "services": {
       "cc": "Claude Code (CC)",
       "cx": "Codex (CX)",
-      "gm": "Gemini (GM)"
+      "gm": "Gemini (GM)",
+      "ag": "Antigravity (AG)",
+      "gk": "Grok (GK)"
     },
     "timeRanges": {
       "90m": "近90分钟",
@@ -157,7 +159,7 @@
       "provider": "服务商",
       "sponsor": "赞助者",
       "service": "服务",
-      "serviceTooltip": "服务列标的是接入协议族——用哪套 API、哪个客户端连上去：CC 是 Anthropic Messages 协议（Claude Code），CX 是 OpenAI 协议（Codex CLI），GM 是 Gemini 协议。跑的是谁家的模型，看模型名前的厂商图标。",
+      "serviceTooltip": "服务列标的是接入协议族——用哪套 API、哪个客户端连上去：CC 是 Anthropic Messages 协议（Claude Code），CX 是 OpenAI 协议（Codex CLI），GM 是 Gemini 协议，AG 是 Google Antigravity（agy），GK 是 Grok CLI。跑的是谁家的模型，看模型名前的厂商图标。",
       "channel": "通道",
       "model": "模型",
       "priceRatio": "价格",
@@ -964,7 +966,8 @@
     "moonshot": "月之暗面",
     "minimax": "MiniMax",
     "deepseek": "DeepSeek",
-    "qwen": "通义千问"
+    "qwen": "通义千问",
+    "xai": "xAI"
   },
   "modelFamilies": {
     "opus": "Opus",
@@ -973,6 +976,7 @@
     "fable": "Fable",
     "gpt": "GPT",
     "gemini": "Gemini",
+    "grok": "Grok",
     "deepseek": "DeepSeek",
     "doubao": "豆包",
     "glm": "GLM",

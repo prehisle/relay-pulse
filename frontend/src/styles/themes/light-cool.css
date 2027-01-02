@@ -42,6 +42,8 @@
   --service-cc: 15 63% 50%;           /* Claude 橙色（亮色主题稍暗） */
   --service-cx: 215 28% 17%;          /* 跟随主文字色 */
   --service-gm: 215 100% 50%;         /* Gemini 蓝色（亮色主题稍暗） */
+  --service-ag: 152 75% 30%;         /* Antigravity 绿色（官方图标四色之一） */
+  --service-gk: 215 12% 38%;         /* Grok 商标为单色，用中性灰 */
 
   /* 辅助色 */
   --blue: 217 80% 50%;
