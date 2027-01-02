@@ -5,6 +5,11 @@
 > 只读用途：查「某个版本当时改了什么 / 回滚锚点叫什么 / 当时 prod 实测结论」。当前生产状态请直接 `gh release list -L 5` + `git log --oneline -10`。
 
 ## 检查点（最新在最上）
+- **2027-01-03 v2.114.0**（`05630a0`；监测服务器 01:07 CST 重建；prod git_commit=`05630a0`、health=200、`配置加载完成 monitors=207`、`variants=53`；notifier 同时更新到 `05630a0`；无 schema、无迁移）。新增服务类型 `ag`（Antigravity/agy）和 `gk`（Grok），模板 `ag-gemini4neon-arith`、`ag-sonnet55-arith`、`gk-grok47-arith`，按真客户端抓包做。两类没在 `internal/probe/registry.go` 注册，公开收录用不了，变更申请也换不了 key，由站长手动处理。
+
+  ⚠️ **回滚前先下掉 `ccyou--gk--o-premium` 和 `ccyou--ag--o-ultra`**，旧镜像没有这三个模板，会起不来；再把 `rollback-20270102-aggk-pre`（`e2df668`）打回 latest。notifier 锚点 `rollback-20270102-pre`（`5526c46`）。
+
+  **同批配置**：上架上述两条通道（O-Premium 测 Grok 4.7；O-Ultra 测 Gemini Neon 和 Sonnet 5.5），monitors 207→210，备份 `config/.manual-backups/20270103-ccyou-grok-agy-pre.tar.gz`。**prod 实证**：监测机实打 9/9 全对，三个模型的首次定时探测都已落库且为绿。
 - **2026-12-29 v2.113.0**（`4fb7b52`；监测服务器 15:15:53–15:16:08 CST 切换、监测停 15 秒；prod git_commit=`4fb7b52`、health=200、`配置加载完成 monitors=364`、`variants=53`；notifier 未动；无 schema 变更，四条通道改名迁库）。
 
   ⚠️ **回滚不能只换镜像**：四条通道已引用只有这一版才有的模板，旧镜像会因此起不来。次序是：停监测 → 用 `config/.manual-backups/20261229-terra-4/` 还原四份 yaml（属主 10001、权限 600）→ meta 仓 `ops/rp-monitor-rows/rename/` 下 `build_rename.py 20261229-terra-4.json --undo --commit` 退回库里的名字 → 把 `rollback-20261229-gpt62-pre`（`8a792e7`）打回 latest 再 `up -d`。
