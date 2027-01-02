@@ -462,7 +462,7 @@ monitors:
 
 | 字段 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| `enabled` | bool | `false` | 是否启用自动移板 |
+| `enabled` | bool | `false` | 是否启用自动移板。关闭后板位完全按配置的 `board`，已有的自动移板状态会被清空；赞助到期降级（`expires_at`）不受此开关影响 |
 | `threshold_cold` | float64 | `10.0` | 低于该值自动移入冷板（sticky，不自动恢复） |
 | `threshold_down` | float64 | `50.0` | `board=hot` 通道低于该值降到 secondary |
 | `threshold_up` | float64 | `55.0` | 被降级的 `board=hot` 通道达到该值升回 hot（**不影响 `board=secondary` 通道**） |
@@ -1617,7 +1617,7 @@ WHERE timestamp < strftime('%s', 'now', '-30 days');
 
 ##### `expires_at`
 - **类型**: string（可选，格式 `YYYY-MM-DD`）
-- **说明**: 赞助到期日期。过期后赞助等级自动降级为 `pulse`；板块由可用率决定，不随到期变动（到期不再移入备板）
+- **说明**: 赞助到期日期。过期后赞助等级自动降级为 `pulse`，与 `boards.auto_move` 是否启用无关，冷板通道同样适用；到期本身不改变板位
 - **约束**: 必须为有效日期格式，如 `"2025-12-31"`。到期日当天仍有效，次日起生效
 - **示例**: `"2025-12-31"`
 

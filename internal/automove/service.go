@@ -128,7 +128,7 @@ func (s *Service) flushOverrides() {
 	}
 }
 
-// UpdateConfig 热更新配置。若 auto_move 被禁用，立即清空 override。
+// UpdateConfig 热更新配置。若 auto_move 被禁用，立即清空板位 override，只留赞助到期降级。
 // 若仍启用，清理新配置中已不再参与自动移板的监测项的旧 override
 // （board 变为 cold、被 disabled/hidden、变为子通道，或设置了 auto_cold_exempt 的情况）。
 func (s *Service) UpdateConfig(cfg *config.AppConfig) {
@@ -136,9 +136,9 @@ func (s *Service) UpdateConfig(cfg *config.AppConfig) {
 	s.cfg = cfg
 	s.cfgMu.Unlock()
 
-	// 若禁用，立即清空 override
+	// 若禁用，立即清空板位 override；赞助到期降级与移板开关无关，照常保留
 	if !cfg.Boards.Enabled || !cfg.Boards.AutoMove.Enabled {
-		s.replaceOverrides(nil)
+		s.replaceOverrides(sponsorExpiryOverrides(cfg.Monitors, time.Now().UTC()))
 		return
 	}
 
@@ -220,6 +220,15 @@ func (s *Service) purgeStaleOverrides(cfg *config.AppConfig) {
 		if info.autoColdExempt && isColdBoard(ov.Board) {
 			continue
 		}
+		ov.SponsorLevel = "" // 赞助降级在下方按新配置重算，续费即时恢复
+		filtered[key] = ov
+	}
+
+	// 到期降级与板位资格无关（冷板、auto_move_exempt 通道同样适用），按新配置一并合入，
+	// 避免热更新到下一轮评估之间短暂露出原等级。
+	for key := range expiredSponsorKeys(cfg.Monitors, time.Now().UTC()) {
+		ov := filtered[key]
+		ov.SponsorLevel = config.SponsorLevelPulse
 		filtered[key] = ov
 	}
 
@@ -372,8 +381,13 @@ func (s *Service) Evaluate(ctx context.Context) {
 		return
 	}
 
+	// 移板关闭：不评估可用率与质量，只处理赞助到期（到期是确定的日期，不该随移板开关停掉）
 	if !snap.boardsEnabled || !snap.autoMove.Enabled {
-		s.replaceOverrides(nil)
+		overrides := sponsorExpiryOverrides(snap.monitors, time.Now().UTC())
+		s.replaceOverrides(overrides)
+		if len(overrides) > 0 {
+			logger.Info("AutoMover", "自动移板未启用，仅处理赞助到期降级", "expired", len(overrides))
+		}
 		return
 	}
 
@@ -631,9 +645,9 @@ func (s *Service) evaluate(ctx context.Context, snap *evalSnapshot) (map[storage
 	endTime := alignToNextUTCDay(nowUTC)
 	currentOverrides := s.currentOverrides()
 
-	// sponsorDowngradeKeys 收集本次评估中需要降级 SponsorLevel 的 key（到期且当前等级 > pulse）。
+	// sponsorDowngradeKeys 是本次评估中需要降级 SponsorLevel 的 key。
 	// 板块移板完成后统一应用：只写入 SponsorLevel，不覆盖 Board/ColdReason。
-	sponsorDowngradeKeys := make(map[storage.MonitorKey]string) // key → expiresAt（仅用于日志）
+	sponsorDowngradeKeys := expiredSponsorKeys(snap.monitors, nowUTC)
 
 	// applySponsorDowngrades 将到期降级合并到 overrides 中。
 	// 必须在每个 return 路径前调用，以确保 sponsor 降级无论板块评估结果如何都生效。
@@ -708,24 +722,12 @@ func (s *Service) evaluate(ctx context.Context, snap *evalSnapshot) (map[storage
 			Model:    m.Model,
 		}
 
-		// 到期检查：到期日当天仍有效，次日起开始降级赞助等级。
-		// 必须在 sticky-cold 块之前执行，确保 sticky-cold 通道也能被记录（否则 continue 会跳过）。
-		// 本步骤只记录降级意图，不设置 Board——板块位置完全由后续可用率评估决定。
-		expiresAt := strings.TrimSpace(m.ExpiresAt)
-		if expiresAt != "" {
-			if isSponsorExpired(expiresAt, nowUTC) {
-				// 仅当赞助等级高于 pulse 时才需降级（避免将低等级"升级"到 pulse）
-				if m.SponsorLevel.Weight() > config.SponsorLevelPulse.Weight() {
-					sponsorDowngradeKeys[key] = expiresAt
-				}
-			}
-		}
-
 		// 已有 cold override 是 sticky 的：直接保留，不再重新评估。
 		// 但 auto_cold_exempt 的项跳过 sticky 保留（人工恢复信号优先）。
-		// SponsorLevel 降级已在上方记录，applySponsorDowngrades 会在 return 前合并。
+		// SponsorLevel 降级由 sponsorDowngradeKeys 单独收集，applySponsorDowngrades 会在 return 前合并。
 		if ov, ok := currentOverrides[key]; ok && isColdBoard(ov.Board) {
 			if !m.AutoColdExempt {
+				ov.SponsorLevel = "" // 只继承板位；赞助降级每轮按到期日重算，否则续费后仍停在 pulse
 				overrides[key] = ov
 				continue
 			}
@@ -733,7 +735,7 @@ func (s *Service) evaluate(ctx context.Context, snap *evalSnapshot) (map[storage
 		}
 
 		// auto_move_exempt：跳过所有基于可用率的移板逻辑。
-		// 到期的 SponsorLevel 降级已在上方记录，不受此约束。
+		// 到期的 SponsorLevel 降级由 sponsorDowngradeKeys 单独收集，不受此约束。
 		if m.AutoMoveExempt {
 			continue
 		}
